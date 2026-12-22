@@ -1,5 +1,4 @@
-Hey Skydive 1.5.4
-Anay Pandit’s edition for Apple silicon Macs
+Hey Skydive 1.5.5 for Apple silicon Macs
 
 This independent menu bar app starts voice in ChatGPT’s Skydive. It needs an
 Apple silicon Mac with macOS 26 or later, the ChatGPT desktop app, and a ChatGPT
@@ -47,6 +46,5 @@ Skydive voice session separately.
 More information
 https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows
 
-Designed and developed by Anay Pandit, based on casperamy/hey-skydive. See LICENSE and
-THIRD_PARTY.md in the app’s Contents/Resources directory. The openWakeWord
-models have noncommercial license terms.
+See LICENSE and THIRD_PARTY.md in the app’s Contents/Resources directory.
+The bundled openWakeWord models have noncommercial license terms.
