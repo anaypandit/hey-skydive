@@ -1,8 +1,12 @@
 <div align="center">
 
-# Hey Skydive
+<img src="docs/images/app-icon.png" width="96" alt="Blue Hey Skydive cursor icon">
 
-**Say “Hey Skydive” to start ChatGPT’s Skydive voice on your Mac.**
+# Hey Skydive for Mac
+
+**Anay Pandit’s edition** · [@anaypandit](https://github.com/anaypandit) · **v1.5.4**
+
+Say **“Hey Skydive”** or teach your Mac a phrase of your own to start ChatGPT’s Skydive voice.
 
 [Download for Apple silicon](https://github.com/anaypandit/hey-skydive/releases/latest) · [First launch](#first-launch) · [Voice Setup](#voice-setup) · [Build from source](#build-from-source)
 
@@ -14,7 +18,21 @@
 
 Ask a question, tell Skydive **“stop listening,”** and come back hands-free. Hey Skydive listens for your chosen phrase locally while ChatGPT is open. When it hears a match, it asks Skydive to start voice and waits for confirmation. Once Skydive takes over, the helper releases the microphone.
 
-This is an independent fork of [casperamy/hey-skydive](https://github.com/casperamy/hey-skydive). It adds a glass menu bar panel, custom phrases, local pronunciation training, input selection and a verified voice handoff.
+## What Anay added
+
+[Anay Pandit](https://github.com/anaypandit) designed and developed this edition so you can choose your own phrase, train it in your own voice and manage it from one panel.
+
+| Feature | In this edition |
+| --- | --- |
+| [Personal wake detection](Sources/NeuralWake.hpp) | A local neural matcher checks pronunciation every 80 ms, without waiting for a quiet gap. Three spoken examples and a fourth check personalize it. |
+| [Custom phrases](Sources/Custom.hpp) | Type your own English wake phrase and train it from the menu bar. |
+| [First-run setup](Sources/VoiceSetup.inc) | A guided walkthrough starts when the mic is ready. You can skip, retrain or delete your profile. |
+| [Native Mac interface](Sources/Panel.inc) | A new app icon and cursor, animated glass panel, live status badge, blue setup mic and separate power button. |
+| [Audio handling](Sources/Listener.mm) | Automatic input follows the system device, including AirPods. On supported built-in speaker routes, the helper requests echo cancellation. |
+| [Voice recovery](Sources/VoiceControl.mm) | More Skydive controls are recognized, cold launches have time to finish, and a stalled start gets one guarded retry. |
+| [Testing](docs/testing.md) | New tests cover enrollment, changing audio buffers, background noise, wake timing and recovery. |
+
+This work builds on [casperamy’s original v1.3](https://github.com/casperamy/hey-skydive/tree/6ce9361a7e0e9c09c44514cf65fb577a4a2b64ec), which introduced the menu bar helper, preset keyword detection, input and login settings, and Skydive voice controls. [Compare this edition with v1.3](https://github.com/anaypandit/hey-skydive/compare/6ce9361a7e0e9c09c44514cf65fb577a4a2b64ec...main).
 
 ## Install
 
@@ -137,4 +155,4 @@ The personalized detector compares rolling [openWakeWord](https://github.com/dsc
 
 [Setup and removal](docs/guide.md) · [Tests and limitations](docs/testing.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
 
-The original helper is by **casperamy**. The bundled openWakeWord models are subject to [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), including noncommercial use restrictions. This project is independent of OpenAI.
+Design and development of this edition by **Anay Pandit**. Original helper by **casperamy**. The bundled openWakeWord models are subject to [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), including noncommercial use restrictions. This project is independent of OpenAI.

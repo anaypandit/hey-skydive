@@ -18,6 +18,8 @@
 	<string>1.5.4</string>
 	<key>CFBundleVersion</key>
 	<string>13</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 Anay Pandit, modifications and additions. Original helper © 2026 casperamy.</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.2</string>
 	<key>LSUIElement</key>
