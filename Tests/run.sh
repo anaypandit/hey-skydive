@@ -9,6 +9,9 @@ fi
 clang++ -std=c++17 -fobjc-arc -ISources Tests/voice.mm -framework Cocoa -framework CoreAudio -o .build/voice-test
 .build/voice-test
 
+clang++ -std=c++17 -fobjc-arc -ISources Tests/input.mm -framework Foundation -framework AVFoundation -framework CoreAudio -o .build/input-test
+.build/input-test
+
 folder=.build/trials
 mkdir -p "$folder"
 voices=(Samantha Daniel Rishi Karen 'Eddy (English (US))' 'Flo (English (US))')
@@ -23,6 +26,37 @@ render() {
   fi
   clips+=("$wav")
 }
+if [[ ${1:-} == --stream || ${1:-} == --noise ]]; then
+  folder=.build/aircheck
+  mkdir -p "$folder"
+  for voice in "${voices[@]}"; do
+    for rate in '' 145 220; do render "$rate" 'Hey Skydive'; done
+    for phrase in 'Hey Scott' 'Hey Siri' 'Hey Sky Drive' 'Hey Sky' 'Hey Skylar' 'Hey Skype' 'Hey guys' 'Hey, how are you' 'I went skydiving' 'Skydive'; do
+      render '' "$phrase"
+    done
+  done
+  cd .build
+  lib=$(mktemp -d "$PWD/stream-lib.XXXXXXXX")
+  trap 'find "$lib" -depth -delete' EXIT
+  tar -xjf lib.tar.bz2 -C "$lib" --strip-components 1
+  clang++ -std=c++17 -O2 -I../Sources -I. ../Tests/stream.cpp "$lib"/lib/*.a \
+    -framework Foundation -framework Accelerate -framework CoreML -o stream-test
+  clang++ -std=c++17 -O2 -I../Sources -I. ../Tests/neural.cpp "$lib"/lib/*.a \
+    -framework Foundation -framework Accelerate -framework CoreML -o neural-test
+  ./neural-test 'Hey Skydive.app/Contents/Resources' 'aircheck/Daniel-Hey Skydive.wav' 'aircheck/Daniel-Hey Siri.wav'
+  if [[ ${1:-} == --noise ]]; then
+    clang++ -std=c++17 -O2 -I../Sources -I. ../Tests/noise.cpp "$lib"/lib/*.a \
+      -framework Foundation -framework Accelerate -framework CoreML -o noise-test
+    python3 ../Tests/noise.py
+    clang++ -std=c++17 -O2 -I../Sources -I. ../Tests/profile.cpp "$lib"/lib/*.a \
+      -framework Foundation -framework Accelerate -framework CoreML -o profile-tests
+    ./profile-tests aircheck/*.wav reliability/*.wav
+    exit
+  fi
+  export LC_ALL=C
+  ./stream-test 'Hey Skydive.app/Contents/Resources' aircheck/*.wav
+  exit
+fi
 for voice in "${voices[@]}"; do
   for phrase in 'Computer' 'Jarvis' 'Hey Sky' 'Hey Skydive' 'Skydive' 'Computers' 'commuter' 'compute' 'Hey Scott' 'Hey guys' 'hey Skype' 'garbage' 'the service' 'harvest' 'I use my laptop' 'I need a new monitor' 'Could you open my calendar?' 'the sky is blue' 'Can you help me with this?'; do
     render '' "$phrase"

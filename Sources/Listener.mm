@@ -1,18 +1,29 @@
 #import "Listener.h"
+#import "VoiceProfile.h"
+#import "SpeakerInput.h"
 #include "Detector.hpp"
 #include <memory>
 #include <vector>
 
 @interface Listener ()
 @property (readwrite) double lastBuffer;
+@property (readwrite) BOOL hasSignal;
+@property (readwrite) BOOL hasProfile;
+@property (atomic,readwrite) NSInteger nearCount;
 @property (atomic) BOOL invalidated;
+@property (readwrite) BOOL echoCancellationActive;
 @property (readwrite, copy) NSString *error;
 @end
 
 @implementation Listener {
     AVCaptureSession *_session;
+    AVAudioEngine *_engine;
     std::unique_ptr<Detector> _detector;
     std::vector<float> _samples;
+    std::unique_ptr<neural::Matcher> _matcher;
+    std::unique_ptr<neural::Stream> _stream;
+    float _cutoff;
+    double _lastNear;
     void (^_wake)(Listener *, double);
 }
 
@@ -24,23 +35,85 @@
     return self;
 }
 
+// The input tap receives only microphone audio after system echo cancellation.
+// Keep inference off the tap thread, using one serial queue per session.
+- (BOOL)startSpeakerInput {
+    if (!speakerRoute(_device)) return NO;
+    AVAudioEngine *engine = [AVAudioEngine new];
+    AVAudioInputNode *input = engine.inputNode;
+    NSError *error = nil;
+    if (![input setVoiceProcessingEnabled:YES error:&error] || !input.isVoiceProcessingEnabled)
+        return NO;
+    input.voiceProcessingAGCEnabled = YES;
+    input.voiceProcessingOtherAudioDuckingConfiguration =
+        (AVAudioVoiceProcessingOtherAudioDuckingConfiguration){NO, AVAudioVoiceProcessingOtherAudioDuckingLevelMin};
+    AVAudioFormat *source = [input outputFormatForBus:0];
+    if (source.sampleRate < 8000 || !source.channelCount) return NO;
+    AVAudioFormat *target = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:16000 channels:1];
+    AVAudioConverter *converter = [[AVAudioConverter alloc] initFromFormat:source toFormat:target];
+    if (!converter) return NO;
+    converter.channelMap = @[@0];
+    dispatch_queue_t queue = dispatch_queue_create("skydive.speaker-input", DISPATCH_QUEUE_SERIAL);
+    __weak Listener *weakSelf = self;
+    AVAudioNodeTapBlock tap = ^(AVAudioPCMBuffer *buffer, AVAudioTime *time) {
+        Listener *listener = weakSelf;
+        if (!listener || listener.invalidated || !listener.echoCancellationActive) return;
+        const double stamp = NSProcessInfo.processInfo.systemUptime;
+        AVAudioPCMBuffer *pcm = convertVoice(converter, buffer);
+        if (!pcm) return;
+        dispatch_async(queue, ^{
+            if (listener.invalidated || !listener.echoCancellationActive ||
+                NSProcessInfo.processInfo.systemUptime - stamp > .5) return;
+            [listener process:pcm.floatChannelData[0] count:(int)pcm.frameLength at:stamp];
+        });
+    };
+    if (@available(macOS 27, *)) {
+        if (![input installTapOnBus:0 bufferSize:1024 format:nil error:&error block:tap]) return NO;
+    } else {
+        [input installTapOnBus:0 bufferSize:1024 format:nil block:tap];
+    }
+    if (self.invalidated || ![engine startAndReturnError:&error] || !speakerRoute(_device)) {
+        [input removeTapOnBus:0];
+        [engine stop];
+        return NO;
+    }
+    _engine = engine;
+    self.echoCancellationActive = YES;
+    return YES;
+}
+
 // The controller serializes session setup and teardown off the UI thread.
 - (void)start {
     if (self.invalidated) return;
     try {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-        auto word = words[0];
-        auto tuning = levels[0];
-        for (auto option : words)
-            if ([[defaults stringForKey:@"WakeWord"] isEqualToString:@(option.name)]) word = option;
-        for (auto option : levels)
-            if ([[defaults stringForKey:@"Sensitivity"] isEqualToString:@(option.name)]) tuning = option;
-        _detector = std::make_unique<Detector>(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,
-                                               word, tuning);
+        _matcher = std::make_unique<neural::Matcher>(neural::loadProfile([defaults stringForKey:@"WakeWord"]));
+        _cutoff = _matcher->threshold(neural::sensitivity([defaults stringForKey:@"Sensitivity"]));
+        self.hasProfile = _cutoff>0;
+        _stream = std::make_unique<neural::Stream>(NSBundle.mainBundle.resourcePath.fileSystemRepresentation);
+        // The generic spotter is only a fallback for a phrase without enrollment.
+        if (!self.hasProfile) {
+            auto word = words[0];
+            auto tuning = levels[0];
+            for (auto option : words)
+                if ([[defaults stringForKey:@"WakeWord"] isEqualToString:@(option.name)]) word = option;
+            std::string encoded;
+            NSString *custom=[defaults stringForKey:@"CustomWake"];
+            if (custom.length && [custom isEqualToString:[defaults stringForKey:@"WakeWord"]]) {
+                encoded=customTokens(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,custom.UTF8String);
+                word={custom.UTF8String,encoded.c_str(),2};
+            }
+            for (auto option : levels)
+                if ([[defaults stringForKey:@"Sensitivity"] isEqualToString:@(option.name)]) tuning = option;
+            _detector = std::make_unique<Detector>(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,
+                                                   word, tuning);
+        }
     } catch (const std::exception &e) {
         self.error = @(e.what());
         return;
     }
+    if (self.invalidated) return;
+    if (self.useSpeakerProcessing && [self startSpeakerInput]) return;
     if (self.invalidated) return;
     NSError *error = nil;
     AVCaptureDeviceInput *input = [AVCaptureDeviceInput deviceInputWithDevice:_device error:&error];
@@ -71,6 +144,12 @@
 - (void)invalidate { self.invalidated = YES; }
 
 - (void)stop {
+    if (_engine) {
+        self.echoCancellationActive = NO;
+        [_engine.inputNode removeTapOnBus:0];
+        [_engine stop];
+        _engine = nil;
+    }
     for (AVCaptureAudioDataOutput *output in _session.outputs)
         [output setSampleBufferDelegate:nil queue:NULL];
     [_session stopRunning];
@@ -95,9 +174,40 @@
     if (!bytes || bytes % sizeof(float)) return;
     _samples.resize(bytes / sizeof(float));
     if (CMBlockBufferCopyDataBytes(data, 0, bytes, _samples.data()) != noErr) return;
-    const double timestamp = NSProcessInfo.processInfo.systemUptime;
+    [self process:_samples.data() count:(int)_samples.size() at:NSProcessInfo.processInfo.systemUptime];
+}
+
+- (void)process:(const float *)samples count:(int)count at:(double)timestamp {
+    if (self.invalidated || self.error || !samples || count <= 0) return;
     self.lastBuffer = timestamp;
-    if (_detector->feed(_samples.data(), (int)_samples.size(), (int)format->mSampleRate)) {
+    // Distinguish a live signal from callbacks full of zeroes. No audio is logged.
+    if (!self.hasSignal && std::any_of(samples, samples + count,
+        [](float v){ return v > .0001f || v < -.0001f; })) self.hasSignal = YES;
+    void (^example)(NSData *) = self.onExample;
+    bool hit = false;
+    try {
+        if (example || _cutoff>0) {
+            _stream->feed(samples,count,example!=nil,[&](const neural::Pattern &pattern) {
+                NSData *features=neural::encodePattern(pattern);
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (!self.invalidated && self.onExample==example) example(features);
+                });
+            },[&](const neural::Pattern &window) {
+                float score=_matcher->score(window);
+                if(score>=_cutoff-.055f && timestamp-_lastNear>1.0) {
+                    self.nearCount+=1;
+                    _lastNear=timestamp;
+                }
+                if(score<_cutoff)return false;
+                hit = true;
+                return true;
+            });
+        } else if (_detector) hit = _detector->feed(samples,count);
+    } catch (const std::exception &) {
+        self.error=@"Wake engine unavailable";
+        return;
+    }
+    if (!example && hit) {
         dispatch_async(dispatch_get_main_queue(), ^{ if (!self.invalidated) self->_wake(self, timestamp); });
     }
 }

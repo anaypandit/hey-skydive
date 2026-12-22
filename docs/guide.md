@@ -1,20 +1,20 @@
 # Using Hey Skydive
 
-[OpenAI says background listening counts toward usage](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac). Hey Skydive lets you stop voice between conversations and restart it hands-free. Any usage savings are unmeasured.
+[OpenAI says background listening counts toward usage](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows). Hey Skydive lets you stop voice between conversations and restart it hands-free. Any usage savings are unmeasured.
 
-> **Two different listeners.** When you say “stop listening,” you're talking to Skydive. The helper can still use your mic. To stop the helper too, choose **Pause Listening** from its waveform menu or quit it.
+> **Two different listeners.** When you say “stop listening,” you're talking to Skydive. The helper can still use your mic. To stop the helper too, turn off **Listen for wake word** in the menu bar panel or quit it.
 
 ## Try it
 
-1. With ChatGPT open and Skydive minimized, say **“Computer”** once. Pause until you see the Skydive mic turn on.
+1. With ChatGPT open and Skydive hidden, say your selected wake phrase once. Pause until you see the Skydive mic turn on.
 2. Ask a question. While Skydive shows Stop Voice or reports active audio input, the helper pauses wake detection.
-3. Tell Skydive **“stop listening.”** Once Skydive returns to its idle voice state, the helper starts listening for the wake word again. Look for the filled waveform before the next request.
+3. Tell Skydive **“stop listening.”** Once Skydive returns to its idle voice state, the helper starts listening for the wake word again. Wait for **Listening** in the helper panel before the next request.
 
-There are no simulated keystrokes. [VoiceControl.mm](../Sources/VoiceControl.mm) uses macOS Accessibility to find an explicit Start Voice or unmute control in Skydive. If needed, it asks macOS to reopen the Skydive app. It checks the target process and input activity again before acting. One wake can make at most one start request. It then waits up to four seconds for Skydive to expose a stop or mute control or report active audio input. If no confirmation arrives, it reports the uncertainty without clicking again.
+There are no simulated keystrokes. [VoiceControl.mm](../Sources/VoiceControl.mm) uses macOS Accessibility to find an explicit Start Voice or unmute control in Skydive. If needed, it asks macOS to reopen the Skydive app. It checks the target process and input activity again before acting. A start is confirmed when Skydive reports microphone activity or offers a stop or mute control. If the first request goes unanswered, the helper can retry once after three seconds. It requires three fresh idle checks, an enabled Start Voice menu item, the same process and valid permissions. A timed-out Accessibility call prevents a retry.
 
 ## Before installing
 
-- Use an Apple silicon Mac with Apple Command Line Tools. The build targets macOS 14.2 or newer. Development and testing used macOS 26.1. Skydive has its own [availability and setup requirements](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac).
+- Use an Apple silicon Mac with macOS 26 or newer. Building requires current Command Line Tools with the macOS 27 SDK. Skydive has its own [availability and setup requirements](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows).
 - Open Skydive in ChatGPT once, complete its microphone setup, and leave ChatGPT running. Your keyboard shortcut can be set to anything.
 - The helper matches English control labels. On an unsupported build or another language it may be unable to find Start Voice. If the control is missing, the helper leaves the frontmost app alone.
 - Read [how the microphone and permissions work](#privacy-and-permissions). This app can activate from another voice or a recording. Keep it paused around sensitive conversations.
@@ -27,24 +27,25 @@ Download this repository and open Terminal in the project directory. Install App
 ./build.sh --install
 ```
 
-The script fetches pinned dependencies over HTTPS, checks their SHA-256 hashes, builds locally and opens `~/Applications/Hey Skydive.app`. The app is ad hoc signed on your Mac. There is no prebuilt, notarized download. You can run `./build.sh` alone to compile without installing or opening anything.
+The script fetches pinned dependencies over HTTPS, checks their SHA-256 hashes, builds locally and opens `~/Applications/Hey Skydive.app`. The app is ad hoc signed on your Mac. The prebuilt download also uses an ad hoc signature and has no Apple notarization. You can run `./build.sh` alone to compile without installing or opening anything.
 
 On first launch, choose **Enable Listening** or **Keep Paused**. With ChatGPT running, grant the helper **Microphone** and **Accessibility** in System Settings → Privacy & Security when prompted. Quit and reopen the helper if it still shows a pending permission. An update may require you to remove the previous Hey Skydive entry from Accessibility and add the new copy. **Open at Login** is optional.
 
+Voice Setup opens once the listener has permission, ChatGPT is open, Skydive voice is off and the selected mic is ready. Choosing Keep Paused defers the invitation. Skip for Now dismisses it. Click the blue mic beside the power icon to open setup again. A previous profile is preserved when you update.
+
 ## Controls
 
-<img src="wake-word.png" alt="Wake Word menu showing Computer selected, plus Hey Sky, Jarvis, Skydive and Hey Skydive" width="150" align="right">
+- **Wake Word** selects one of five presets or a custom phrase. “Hey Skydive” is the default. “Computers” and ordinary sentences containing the word can trigger it.
+- **Sensitivity** lets you trade missed words against false triggers. For **Hey Skydive**, try **More sensitive** if the helper misses your voice. This lowers the required match score for a personal profile. The generic detector also checks noise-filtered and slower versions of the audio.
+- **Microphone** follows the macOS default input in Automatic mode, including AirPods. If no default input is available with the lid open, it uses the built-in microphone. [Apple disconnects the built-in mic when the lid closes](https://support.apple.com/guide/security/hardware-microphone-disconnect-secbbd20b00b/web). Pin an input to prevent automatic switching. When the selected mic is the Mac’s default built-in mic and playback is through the built-in output, the helper requests macOS voice processing to reduce speaker echo. It falls back to direct microphone input if processing is unavailable. With AirPods output it keeps the selected microphone. Nearby voices and leaked playback can still trigger it.
+- **Voice Setup** takes three examples and one additional check. Leave about a second between repetitions. A successful setup saves a phrase-specific feature profile in `~/Library/Application Support/Hey Skydive/WakeProfile.plist`. Use **Forget Voice** in Voice Setup to remove it. Switching phrases disables the stored profile without deleting it. A matching profile selects the local neural detector. Other people and recordings can activate it.
+- **Quit Hey Skydive** is the small power icon at the top right. Use the switch beside it to pause listening while keeping the helper open.
 
-- **Wake Word** selects one of five phrases. “Computer” is the default. “Computers” and ordinary sentences containing the word can trigger it.
-- **Sensitivity** lets you trade missed words against false triggers. Start with Balanced.
-- **Microphone** defaults to the built-in mic with the lid open and the system's default external mic when closed. [Apple disconnects the built-in mic when the lid closes](https://support.apple.com/guide/security/hardware-microphone-disconnect-secbbd20b00b/web). Pin an input to prevent automatic switching.
-- **Test Start Voice** runs the same start request without speaking. Use it only when you want to activate Skydive. The menu shows the last result. Allow two seconds between attempts.
-
-To uninstall, disable **Open at Login**, quit from the waveform menu, delete the app and remove its permission entries.
+To uninstall, choose **Forget Voice** if you have a profile, disable **Open at Login**, quit from the menu bar panel, delete the app and remove its permission entries.
 
 ## Privacy and permissions
 
-The helper processes microphone buffers in memory with [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/kws/index.html). It doesn't save audio, transcribe conversations, send audio over the network or read screen contents. Preferences such as the selected microphone and phrase are stored on this Mac. ChatGPT handles the session after activation under its own settings and data policies.
+The helper processes microphone buffers in memory using [openWakeWord](https://github.com/dscripka/openWakeWord) speech features for enrolled phrases. Other phrases use [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/kws/index.html). It doesn't save audio, transcribe conversations, send audio over the network or read screen contents. Preferences such as the selected microphone and phrase are stored on this Mac. ChatGPT handles the session after activation under its own settings and data policies.
 
 Accessibility is a broad system permission. This helper uses it to read Skydive’s Session menu and relevant button labels and invoke a voice-start action. It checks ChatGPT, the login session, current input device and permissions first. It suspends listening when ChatGPT closes or the session locks or sleeps.
 

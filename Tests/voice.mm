@@ -17,6 +17,7 @@ int main() {
         for (auto state : {MicState::active,MicState::unknown})
             assert(!wake.eligible(100.4,100,true,false,true,true,true,state));
 
+        assert(voiceAction(@"Speak to Skydive") == VoiceAction::start);
         assert(voiceAction(@"Start Voice") == VoiceAction::start);
         assert(voiceAction(@"Unmute microphone") == VoiceAction::start);
         assert(voiceAction(@"Stop Voice") == VoiceAction::stop);
@@ -37,7 +38,23 @@ int main() {
         assert(WakeRequest().next(idle,VoiceAction::stop,true,false) == WakeStep::success);
         assert(r.next(idle,VoiceAction::unavailable,true,false) == WakeStep::wait);
         assert(r.next(idle,VoiceAction::start,false,false) == WakeStep::start);
+        assert(r.next(idle,VoiceAction::start,true,false)==WakeStep::wait);
         r.submitted = true;
+        assert(!r.recoverable(MicState::unknown,true,true,4));
+        assert(!r.recoverable(MicState::active,true,true,4));
+        assert(!r.recoverable(idle,false,true,4));
+        assert(!r.recoverable(idle,true,false,4));
+        assert(!r.recoverable(idle,true,true,1));
+        assert(r.recoverable(idle,true,true,3));
+        assert(!r.shouldRetry(idle,true,true,3.0));
+        assert(!r.shouldRetry(idle,true,true,3.1));
+        assert(!r.shouldRetry(MicState::unknown,true,true,3.2));
+        assert(!r.shouldRetry(idle,true,true,3.3));
+        assert(!r.shouldRetry(idle,true,true,3.4));
+        assert(r.shouldRetry(idle,true,true,3.5));
+        r.recovered=true;
+        for(int i=0;i<30;i++)assert(!r.shouldRetry(idle,true,true,3.6+.1*i));
+        assert(!r.recoverable(idle,true,true,4));
         assert(r.next(idle,VoiceAction::stop,false,false) == WakeStep::success);
         assert(r.next(idle,VoiceAction::start,false,false) == WakeStep::wait);
         assert(r.next(idle,VoiceAction::start,false,true) == WakeStep::failed);

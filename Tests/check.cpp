@@ -10,7 +10,15 @@ int main(int argc, char **argv) {
     if (argc < 5) return 2;
     auto word = std::stoi(argv[2]), level = std::stoi(argv[3]);
     if (word < 0 || word >= std::size(words) || level < 0 || level >= std::size(levels)) return 2;
-    Detector detector(argv[1], words[word], levels[level]);
+    auto selected=words[word];
+    std::string encoded;
+    if (const char *phrase=getenv("CUSTOM_WAKE")) {
+        try { encoded=customTokens(argv[1],phrase); }
+        catch (const std::exception &e) { std::cerr<<e.what()<<std::endl; return 2; }
+        selected={phrase,encoded.c_str(),2};
+        std::cerr<<encoded;
+    }
+    Detector detector(argv[1], selected, levels[level]);
     for (int i = 4; i < argc; ++i) {
         auto wav = SherpaOnnxReadWave(argv[i]);
         if (!wav || wav->sample_rate != 16000) return 2;

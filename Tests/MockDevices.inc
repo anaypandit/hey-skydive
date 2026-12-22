@@ -1,0 +1,46 @@
+static bool desktop=true,chat=true,closed=false,ax=true,micPermission=true;
+static double clockTime=100;
+static MicState voiceState=MicState::idle;
+static int starts=0, stops=0, attempts=0;
+static NSMutableDictionary *settings;
+static NSUserDefaults *prefs() { return (id)settings; }
+static double now(){return clockTime;}
+static bool unlockedConsole(){return desktop;}
+static bool chatOpen(){return chat;}
+static bool lidClosed(){return closed;}
+static void askForAccessibility(){}
+@interface StubDevice : NSObject
+@property NSString *uniqueID;
+@property (getter=isConnected) BOOL connected;
+@property int32_t transportType;
+@end
+@implementation StubDevice
+- (NSString *)localizedName {return _uniqueID;}
+@end
+static StubDevice *mac,*pods,*systemMic;
+static NSArray<AVCaptureDevice *> *microphones(){return (id)(pods.connected?@[mac,pods]:@[mac]);}
+@implementation NSMutableDictionary (TestPrefs)
+- (BOOL)boolForKey:(NSString *)key{return [self[key] boolValue];}
+- (void)setBool:(BOOL)val forKey:(NSString *)key{self[key]=@(val);}
+- (NSString *)stringForKey:(NSString *)key{return self[key];}
+@end
+@interface Listener ()
+@property (readwrite) double lastBuffer;
+@property (readwrite) NSString *error;
+@end
+@implementation Listener
+- (BOOL)echoCancellationActive { return self.useSpeakerProcessing; }
+- (instancetype)initWithDevice:(AVCaptureDevice *)d wake:(void (^)(Listener*, double))wake {
+    self=[super init]; _device=d; return self;
+}
+- (void)start {++starts; self.lastBuffer=now();}
+- (void)stop {++stops;}
+- (void)invalidate {}
+@end
+@implementation VoiceControl
+- (void)cancel { _pending=NO; }
+- (MicState)readState{return voiceState;}
+- (void)beginWhile:(BOOL (^)(void))valid completion:(void (^)(void))completion {
+   assert(valid()); ++attempts; _pending=YES;
+}
+@end

@@ -9,7 +9,7 @@ static inline VoiceAction voiceAction(NSString *label) {
     NSString *s = [[label lowercaseString] stringByTrimmingCharactersInSet:
                    NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (!s.length) return VoiceAction::unavailable;
-    if ([@[@"start voice", @"start voice mode", @"start listening", @"enable voice",
+    if ([@[@"speak to skydive", @"start voice", @"start voice mode", @"start listening", @"enable voice",
            @"switch to voice", @"switch to voice mode", @"turn on microphone",
            @"unmute microphone", @"unmute", @"unmute mic", @"enable microphone",
            @"start microphone", @"start mic"] containsObject:s]) return VoiceAction::start;
@@ -32,19 +32,34 @@ static inline MicState effectiveMic(MicState audio, VoiceAction action) {
 struct WakeRequest {
     bool revealed = false;
     bool submitted = false;
+    bool recovered = false;
+    // One retry of the explicit Start Voice menu command is allowed only
+    // after an unconfirmed request and a fresh, stable idle reading.
+    bool recoverable(MicState mic,bool menuStart,bool sameProcess,double elapsed) const {
+        return submitted && !recovered && mic==MicState::idle &&
+               menuStart && sameProcess && elapsed>=3.0;
+    }
+    unsigned idleChecks=0;
+    bool shouldRetry(MicState mic,bool menuStart,bool sameProcess,double elapsed) {
+        if(!submitted || recovered || !menuStart || !sameProcess || mic!=MicState::idle)
+            idleChecks=0;
+        else ++idleChecks;
+        return recoverable(mic,idleChecks>=3,sameProcess,elapsed);
+    }
     WakeStep next(MicState mic, VoiceAction action, bool hidden, bool expired) const {
         mic = effectiveMic(mic, action);
         if (mic == MicState::active) return WakeStep::success;
         if (expired) return WakeStep::failed;
         if (mic == MicState::unknown || submitted) return WakeStep::wait;
         if (!revealed && (hidden || action == VoiceAction::unavailable)) return WakeStep::reveal;
-        if (action == VoiceAction::start && (!hidden || revealed)) return WakeStep::start;
+        if (action == VoiceAction::start && !hidden) return WakeStep::start;
         return WakeStep::wait;
     }
 };
 
 @interface VoiceControl : NSObject
 @property (nonatomic, readonly) BOOL pending;
+@property (nonatomic, readonly) BOOL retried;
 @property (nonatomic, readonly) NSString *result;
 - (void)beginWhile:(BOOL (^)(void))valid completion:(void (^)(void))completion;
 - (void)cancel;

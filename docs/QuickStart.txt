@@ -1,0 +1,52 @@
+Hey Skydive 1.5.4
+Voice setup for Apple silicon Macs
+
+This independent menu bar app starts voice in ChatGPT’s Skydive. It needs an
+Apple silicon Mac with macOS 26 or later, the ChatGPT desktop app, and a ChatGPT
+account with Skydive access. The helper recognizes English voice controls.
+This build is locally signed and has not been notarized by Apple.
+
+Get started
+
+1. Move Hey Skydive.app into Applications. Open ChatGPT and start Skydive once.
+   Make sure you can start and stop voice in Skydive. Leave ChatGPT open.
+2. Open Hey Skydive. Choose Enable Listening. macOS may ask for Microphone
+   and Accessibility or app control. If a choice is offered, limit control
+   to Skydive. Leave listening off if you don't want an always-on microphone.
+3. Voice Setup opens automatically when ChatGPT is open, Skydive voice
+   is off, and the mic and permissions are ready. Choose Start Setup.
+   Say the phrase three times with a second between tries, then once more
+   to check. Skip for Now keeps the generic detector and stops reminders.
+4. Click the cursor in the menu bar to choose a phrase and microphone.
+   Automatic follows the Mac’s default input. A selected mic stays pinned.
+   The blue mic beside the power icon opens Voice Setup. Use it to retrain
+   after a change of phrase, microphone or speaking distance.
+5. When the panel shows Listening, say “Hey Skydive” or your selected phrase,
+   pause briefly, and wait for Skydive voice before asking your question.
+   The helper rearms after you stop Skydive voice. Use the power
+   icon at the top right of the panel to quit Hey Skydive.
+
+If the helper misses you, try More sensitive. If it wakes accidentally, try
+Fewer false triggers or a longer phrase. Repeat Voice Setup after a mic change.
+The neural detector uses openWakeWord speech features and your three examples.
+Phrases without a profile use the generic English keyword detector. Run Voice
+Setup again if you previously set up a profile with version 1.4.
+Switching to another phrase disables the profile until you switch back.
+There is one profile per macOS user. A successful new setup replaces it.
+Use Voice Setup and Forget Voice to delete the saved patterns.
+
+Privacy
+
+Wake detection happens on your Mac. The helper never saves or uploads audio.
+Voice Setup stores sound features in your user’s Application Support folder.
+It does not identify who is speaking. Other people or recordings can wake it.
+Once activated, ChatGPT handles voice under your account settings and usage
+limits. The panel's listening switch pauses the helper. Stop any active
+Skydive voice session separately.
+
+More information
+https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows
+
+Based on casperamy/hey-skydive, with local modifications. See LICENSE and
+THIRD_PARTY.md in the app’s Contents/Resources directory. The openWakeWord
+models have noncommercial license terms.

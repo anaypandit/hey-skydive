@@ -1,8 +1,12 @@
 # What the tests cover
 
-The following results come from a single Apple silicon Mac running macOS 26.1. These are synthetic regression checks, not an estimate of accuracy across people or rooms.
+The table below records earlier generic detector checks on a single Apple silicon Mac with macOS 26.1. These synthetic results do not measure personalized accuracy in a room.
 
-## Reproduce
+## First launch
+
+After building, run `./Tests/first-run.sh` in an interactive macOS session. The test uses simulated devices, isolated preferences, a temporary profile directory and synthetic features. It exercises delayed permissions, Keep Paused, skipping setup, automatic enrollment, the fourth check and cancellation with an existing profile. It does not use the microphone or start Skydive.
+
+## Reproduce the generic detector tests
 
 Run `./build.sh` and `./Tests/run.sh` from the project root. The script generates 270 local WAV files with six macOS voices and caches them in `.build/trials`. It runs each clip through two phrase settings twice, first clean and then with attenuation, synthetic reflections and noise. It uses Balanced sensitivity. Voice availability and synthesis can vary across macOS versions.
 
@@ -20,18 +24,28 @@ The earlier “Computer” detector fired on 13 of the 18 similar clips in each 
 
 [Voice control tests](../Tests/voice.mm) cover start and stop labels, hidden panels, visible controls, unknown states, expired requests, stale detections, permission loss, changed sessions, inactive desktops and duplicate suppression. They send no events to Skydive. They include a regression check for an active Stop Voice control when per-process audio looks idle. The separate live checks below require an installed copy.
 
+## Neural profile checks
+
+The stream and noise test commands also run [the neural regression test](../Tests/neural.cpp). It checks enrollment, irregular input chunks, duplicate suppression, a different phrase and rearming. The background statistics in SpeechStats.inc come from synthesized speech only. The detector removes features common to ordinary speech before comparing each rolling window with three local examples. Test live with the same microphone and distance used for setup.
+
+## Continuous listening
+
+Run `./Tests/run.sh --stream` to exercise **Hey Skydive** at **More sensitive**. It keeps a single detector running across 18 synthetic positive clips and 60 negative clips, with randomized quiet gaps. It repeats the sequence at three buffer sizes, clean and with simulated room noise. It checks for missed, duplicate and unexpected wakes. The clips also informed tuning, so the results do not predict accuracy with a particular voice or microphone.
+
+Run `./Tests/run.sh --noise` for a larger comparison. Fourteen synthesized voices at three rates give 42 positive clips. The script checks clean speech, simulated reflections and noise, fan-like noise, and reflections with shorter gaps. It tests 156 near matches and unrelated sentences both clean and with simulated room noise. These tests use synthetic microphone input and cannot establish how much speaker echo macOS removes.
+
 ## Live checks before relying on a build
 
 Use a non-sensitive desktop and a quiet room. The following checks need a Mac with Skydive access.
 
-1. Minimize Skydive, say “Computer,” then pause. Confirm voice starts. If the panel opens in text mode, check the last result in the waveform menu. The helper must never press a keyboard shortcut.
-2. While Skydive listens, check the helper menu for **Wake word paused**. Saying “Computer” again should leave the panel alone. Skydive can still hear your speech.
-3. Tell Skydive “stop listening.” Wait for the waveform to fill again, then repeat step 1. If the helper remains paused, Skydive may still hold the audio stream.
-4. Check that **Pause Listening**, quitting ChatGPT, locking the Mac and disconnecting a pinned input each stop detection. Test again after resuming.
+1. Hide Skydive, say the selected phrase, then pause. Confirm voice starts. Repeat with Skydive fully quit and ChatGPT still running. The helper must never press a keyboard shortcut.
+2. While Skydive listens, look for **Voice active** in the panel. Saying the phrase again should leave the panel alone. Skydive can still hear your speech.
+3. Tell Skydive “stop listening.” Wait for the helper to show **Listening**, then repeat step 1. If the helper remains paused, Skydive may still hold the audio stream.
+4. Check that turning off **Listen for wake word**, quitting ChatGPT, locking the Mac and disconnecting a pinned input each stop detection. Test again after resuming.
 5. Try normal conversation and background TV. If you see unwanted activations, change sensitivity, pick a different phrase or pause the helper.
 
 The app checks the voice controls and microphone input. A text-only task can still be active while the mic is off. The local helper cannot confirm that a particular voice command was understood or that usage has ended.
 
 ## Local integration diagnostics
 
-An explicit launch with `--diagnostics` writes the current listener status, a classification of the voice control and the most recent result to local user defaults. Normal quit clears these fields. The optional `--test-voice` launch argument requests one real activation once capture is ready during the first eight seconds. It requires prior setup and all the usual permission and state checks. Neither option is used at login.
+An explicit launch with `--diagnostics` writes the current listener status, whether capture has received a non-silent signal, whether echo cancellation is active, a classification of the voice control and the most recent result to local user defaults. The diagnostics include event counts and whether the latest request retried. Normal quit clears these fields. Adding `--listen-only` suppresses voice starts during a four-minute detection check. Voice starts resume automatically at the end of the check. The optional `--test-voice` launch argument requests one real activation once capture is ready during the first eight seconds. It requires prior setup and all the usual permission and state checks. Neither option is used at login.

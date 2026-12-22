@@ -22,6 +22,12 @@ fetch() {
 sherpa=https://github.com/k2-fsa/sherpa-onnx/releases/download
 source=https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v1.12.39
 ort=https://raw.githubusercontent.com/microsoft/onnxruntime/v1.24.4
+oww=https://github.com/dscripka/openWakeWord/releases/download/v0.5.1
+fetch embedding_model.onnx 70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f "$oww/embedding_model.onnx"
+fetch melspectrogram.onnx ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f "$oww/melspectrogram.onnx"
+fetch openwakeword.license c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4 https://raw.githubusercontent.com/dscripka/openWakeWord/v0.6.0/LICENSE
+fetch onnxruntime_c_api.h 9ed0d7054a4e74249467365b25b415d36f51a44a6349e2a994a1812e4723d1e2 "$ort/include/onnxruntime/core/session/onnxruntime_c_api.h"
+fetch onnxruntime_ep_c_api.h e94ac3490697bdb107844fa9d403952ee7136134132a057eae5c1207b57ce352 "$ort/include/onnxruntime/core/session/onnxruntime_ep_c_api.h"
 fetch lib.tar.bz2 c3c1fbdd3fd5d5e705e8c16be03e1da38901753ce4a989a9ceb1f6c6eceedb7d \
  "$sherpa/v1.12.39/sherpa-onnx-v1.12.39-osx-arm64-static-no-tts-lib.tar.bz2"
 fetch model.tar.bz2 f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a \
@@ -47,13 +53,17 @@ app="$work/$name"
 res="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$res"
 cp ../Sources/Info.plist "$app/Contents/"
+cp embedding_model.onnx melspectrogram.onnx openwakeword.license "$res/"
+cp ../LICENSE ../THIRD_PARTY.md "$res/"
+cp ../Sources/Hey.icns ../Sources/{Active,Idle}*.png "$res/"
+python3 ../Sources/vocab.py "$work/model" > "$res/unigram.txt"
 for part in encoder decoder joiner; do cp "$work"/model/"$part"-*-64.onnx "$res/$part.onnx"; done
 cp "$work"/model/{tokens.txt,README.md} k2-fsa.license microsoft.license ThirdPartyNotices.txt "$res/"
 flags=(-std=c++17 -O2 -mmacosx-version-min=14.2 -I../Sources -I. -Wl,-dead_strip)
 libs=("$work"/lib/lib/*.a -framework Foundation -framework Accelerate -framework CoreML)
 clang++ "${flags[@]}" ../Tests/check.cpp "${libs[@]}" -o check
-clang++ "${flags[@]}" -fobjc-arc -Wall ../Sources/*.mm "${libs[@]}" \
-  -framework Cocoa -framework ApplicationServices -framework AVFoundation -framework CoreMedia -framework CoreAudio \
+clang++ "${flags[@]}" -Wl,-x -Wl,-S -fobjc-arc -Wall ../Sources/*.mm "${libs[@]}" \
+  -framework Cocoa -framework QuartzCore -framework ApplicationServices -framework AVFoundation -framework CoreMedia -framework CoreAudio \
   -framework IOKit -framework ServiceManagement -o "$app/Contents/MacOS/HeySkydive"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"

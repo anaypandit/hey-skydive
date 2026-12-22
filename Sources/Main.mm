@@ -1,10 +1,14 @@
 #import <Cocoa/Cocoa.h>
+#import <QuartzCore/QuartzCore.h>
 #import <ServiceManagement/ServiceManagement.h>
 #import <IOKit/IOKitLib.h>
 #import <CoreAudio/CoreAudio.h>
 #import "Listener.h"
+#import "SpeakerInput.h"
+#import "VoiceProfile.h"
 #import "VoiceControl.h"
 #import <ApplicationServices/ApplicationServices.h>
+#include <algorithm>
 #include "Detector.hpp"
 #include "Activation.hpp"
 #import "SkydiveState.h"
@@ -54,9 +58,10 @@ static AVCaptureDevice *selectedMic(bool closed) {
         if (internalMic(d)) builtin = d;
     }
     if (choice) return nil;  // Don't silently switch a pinned microphone.
-    if (!closed && builtin) return builtin;
+    // Automatic tracks the macOS input, including a Bluetooth headset with the lid open.
     AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeAudio];
-    return closed && internalMic(device) ? nil : device;
+    if (device && device.connected && !(closed && internalMic(device))) return device;
+    return !closed && builtin.connected ? builtin : nil;
 }
 
 static void askForAccessibility() {
@@ -64,35 +69,156 @@ static void askForAccessibility() {
     AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
 }
 
-@interface App : NSObject <NSApplicationDelegate, NSMenuDelegate>
+#include "ListeningBadge.inc"
+
+@interface WakePanel : NSPanel
+@property(nonatomic) BOOL fading;
+@property(nonatomic,strong) CADisplayLink *transition;
+@property(nonatomic) CGFloat expansion, fromExpansion, toExpansion;
+@property(nonatomic) NSPoint originInPanel;
+@property(nonatomic) BOOL reduceMotion;
+@property(nonatomic,weak) NSView *surface;
+@property(nonatomic) CFTimeInterval began, duration;
+- (void)fadeIn;
+- (void)fadeOut;
+@end
+@implementation WakePanel
+// Keep the controls at their final layout. Transform the glass and its contents
+// together in the window's unflipped coordinate space, relative to the status item.
+- (void)applyExpansion:(CGFloat)value {
+    self.expansion=value;
+    CGFloat size=self.reduceMotion ? 1 : 0.045 + .955*value;
+    NSPoint anchor=self.originInPanel;
+    CATransform3D transform=CATransform3DMakeScale(size,size,1);
+    // The wrapper layer's sublayer transform is relative to its anchor point.
+    CALayer *host=self.contentView.layer;
+    CGPoint pivot=CGPointMake(host.bounds.size.width*host.anchorPoint.x,
+                              host.bounds.size.height*host.anchorPoint.y);
+    if (host.geometryFlipped) anchor.y=host.bounds.size.height-anchor.y;
+    transform.m41=(anchor.x-pivot.x)*(1-size);
+    transform.m42=(anchor.y-pivot.y)*(1-size);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    host.sublayerTransform=transform;
+    [CATransaction commit];
+    self.alphaValue=self.reduceMotion ? value : 1-pow(1-value,3);
+}
+- (void)step:(CADisplayLink *)link {
+    if (link!=self.transition) return;
+    double t=std::clamp((CACurrentMediaTime()-self.began)/self.duration,0.,1.);
+    double progress=self.fading ? t*t*(2-t) : 1-pow(1-t,3);
+    [self applyExpansion:self.fromExpansion+(self.toExpansion-self.fromExpansion)*progress];
+    if (t>=1) {
+        [link invalidate];
+        self.transition=nil;
+        if (self.fading) [self close];
+        else [self invalidateShadow];
+    }
+}
+- (void)transitionTo:(CGFloat)target {
+    [self.transition invalidate];
+    self.transition=nil;
+    self.fromExpansion=self.expansion;
+    self.toExpansion=target;
+    self.fading=(target==0);
+    self.ignoresMouseEvents=self.fading;
+    self.reduceMotion=NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+    self.duration=(self.fading ? .225 : .31)*sqrt(fabs(target-self.fromExpansion));
+    if (self.reduceMotion) self.duration*=.35;
+    if (self.duration<.008) {
+        [self applyExpansion:target];
+        if (self.fading) [self close];
+        return;
+    }
+    NSScreen *screen=self.screen ?: NSScreen.mainScreen;
+    self.transition=[screen displayLinkWithTarget:self selector:@selector(step:)];
+    self.began=CACurrentMediaTime();
+    [self.transition addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+- (void)fadeIn {
+    if (!self.visible) {
+        self.reduceMotion=NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+        [self applyExpansion:0];
+    }
+    [self makeKeyAndOrderFront:nil];
+    [self.contentView layoutSubtreeIfNeeded];
+    [self displayIfNeeded];
+    [self transitionTo:1];
+}
+- (void)fadeOut {
+    if (!self.fading && self.visible) [self transitionTo:0];
+}
+- (void)close {
+    [self.transition invalidate];
+    self.transition=nil;
+    [super close];
+}
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (void)mouseDown:(NSEvent *)event {
+    if (!NSPointInRect(event.locationInWindow,self.surface.frame)) [self fadeOut];
+    else [super mouseDown:event];
+}
+- (void)cancelOperation:(id)sender { [self fadeOut]; }
+@end
+
+@interface App : NSObject <NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate>
 @end
 
 @implementation App {
     NSStatusItem *_icon;
+    WakePanel *_panel;
+    id _outsideClick;
+    NSTimeInterval _lastIconPress;
+    NSInteger _lastIconEvent;
+    ListeningBadge *_summary;
+    NSSwitch *_pauseSwitch, *_loginSwitch;
     Listener *_listener;
     dispatch_queue_t _sessions;
     NSString *_status;
     VoiceControl *_voice;
-    BOOL _diagnostics, _testOnce;
+    BOOL _diagnostics, _testOnce, _settingUp, _listenOnly;
+    NSUInteger _detections, _requests, _confirmations;
     double _testDeadline;
     double _lastTrigger, _started;
+    BOOL _bypassSpeakerProcessing;
+    NSTimer *_voicePoll;
     BOOL _locked, _asleep, _inactive, _askedMic, _askedAccessibility;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
-    [prefs() registerDefaults:@{@"WakeWord": @(words[0].name), @"Sensitivity": @(levels[0].name)}];
+    [prefs() registerDefaults:@{@"WakeWord": @(words[4].name), @"Sensitivity": @(levels[1].name)}];
     _voice = [VoiceControl new];
     NSArray *args = NSProcessInfo.processInfo.arguments;
     _diagnostics = [args containsObject:@"--diagnostics"];
+    _listenOnly = _diagnostics && [args containsObject:@"--listen-only"];
+    for (NSString *key in @[@"DetectedCount",@"RequestCount",@"ConfirmedCount",@"NearCount",@"Retried",@"ListenOnly"]) {
+        if (_diagnostics) [prefs() setInteger:0 forKey:key];
+        else [prefs() removeObjectForKey:key];
+    }
+    if (_listenOnly) {
+        [prefs() setBool:YES forKey:@"ListenOnly"];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 240*NSEC_PER_SEC),dispatch_get_main_queue(),^{
+            self->_listenOnly=NO;
+            [prefs() setBool:NO forKey:@"ListenOnly"];
+        });
+    }
+    [prefs() removeObjectForKey:@"PanelCheck"];
+    if (_diagnostics) [prefs() setInteger:SMAppService.mainAppService.status forKey:@"LoginCheck"];
+    else [prefs() removeObjectForKey:@"LoginCheck"];
+    if ([args containsObject:@"--show-panel"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{[self togglePanel:nil];});
     _testOnce = [args containsObject:@"--test-voice"];
     _testDeadline = now() + 8;
     [prefs() removeObjectForKey:@"Status"];
     [prefs() removeObjectForKey:@"VoiceCheck"];
     [prefs() removeObjectForKey:@"VoiceResult"];
+    [prefs() removeObjectForKey:@"AudioSignal"];
+    [prefs() removeObjectForKey:@"EchoCancellation"];
+    [prefs() removeObjectForKey:@"Personalized"];
     _sessions = dispatch_queue_create("skydive.sessions", DISPATCH_QUEUE_SERIAL);
     _icon = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
-    _icon.menu = [NSMenu new];
-    _icon.menu.delegate = self;
+    _icon.button.target=self;
+    _icon.button.action=@selector(togglePanel:);
+    [_icon.button sendActionOn:NSEventMaskLeftMouseDown | NSEventMaskRightMouseUp];
     NSNotificationCenter *workspace = NSWorkspace.sharedWorkspace.notificationCenter;
     for (NSString *event in @[NSWorkspaceWillSleepNotification, NSWorkspaceDidWakeNotification,
             NSWorkspaceSessionDidResignActiveNotification, NSWorkspaceSessionDidBecomeActiveNotification,
@@ -103,22 +229,33 @@ static void askForAccessibility() {
         [NSDistributedNotificationCenter.defaultCenter addObserver:self selector:@selector(change:)
             name:event object:nil suspensionBehavior:NSNotificationSuspensionBehaviorDeliverImmediately];
     }
-    if (![prefs() boolForKey:@"ReviewedSetup"] && ![prefs() boolForKey:@"ConfiguredLogin"]) {
-        [prefs() setBool:YES forKey:@"Paused"];
-        NSAlert *setup = [NSAlert new];
-        setup.messageText = @"Enable the wake word for Skydive?";
-        setup.informativeText = @"While ChatGPT is open, this helper uses the microphone locally, even after you tell Skydive to stop listening. Anyone nearby can trigger it.\n\nAccessibility lets the helper select Start Voice in Skydive. It checks audio input before acting. You can pause from the waveform menu or turn on Open at Login there.";
-        [setup addButtonWithTitle:@"Enable Listening"];
-        [setup addButtonWithTitle:@"Keep Paused"];
-        [NSApp activate];
-        BOOL enable = [setup runModal] == NSAlertFirstButtonReturn;
-        [prefs() setBool:!enable forKey:@"Paused"];
-        [prefs() setBool:YES forKey:@"ReviewedSetup"];
-    }
+    [self reviewSetupShowingPanel:[args containsObject:@"--show-panel"]];
     [self refresh];
     NSTimer *timer = [NSTimer timerWithTimeInterval:1 repeats:YES block:^(NSTimer *){ [self refresh]; }];
     timer.tolerance = .1;
     [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
+}
+
+- (void)reviewSetupShowingPanel:(BOOL)showPanel {
+    if (![prefs() boolForKey:@"ReviewedSetup"] && ![prefs() boolForKey:@"ConfiguredLogin"]) {
+        [prefs() setBool:YES forKey:@"Paused"];
+        NSAlert *setup = [NSAlert new];
+        setup.messageText = @"Enable the wake word for Skydive?";
+        setup.informativeText = @"While ChatGPT is open, this helper uses the microphone locally, even after you tell Skydive to stop listening. Anyone nearby can trigger it.\n\nAccessibility lets the helper select Start Voice in Skydive. Voice Setup will open when ChatGPT is open, Skydive voice is off and your microphone is ready. You can also use the blue mic beside the power icon in the menu bar panel.";
+        [setup addButtonWithTitle:@"Enable Listening"];
+        [setup addButtonWithTitle:@"Keep Paused"];
+        [NSApp activate];
+        BOOL enable = [setup runModal] == NSAlertFirstButtonReturn;
+        // Persist this across permission prompts, delayed enablement and relaunches.
+        if (!neural::readProfile(neural::profileURL()))
+            [prefs() setBool:YES forKey:@"VoiceSetupPending"];
+        [prefs() setBool:!enable forKey:@"Paused"];
+        [prefs() setBool:YES forKey:@"ReviewedSetup"];
+        if (enable && !showPanel)
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{
+                if (!self->_panel.visible && !self->_settingUp && [prefs() boolForKey:@"VoiceSetupPending"]) [self togglePanel:nil];
+            });
+    }
 }
 
 - (void)change:(NSNotification *)note {
@@ -141,12 +278,15 @@ static void askForAccessibility() {
 }
 
 - (void)show:(NSString *)text listening:(BOOL)live {
-    if ([_status isEqualToString:text]) return;
+    if ([_status isEqualToString:text]) { if (_panel.visible) [self updatePanel]; return; }
     _status = text;
+    if (_panel.visible) [self updatePanel];
     if (_diagnostics) [prefs() setObject:live ? @"Wake listener active" : text forKey:@"Status"];
     _icon.button.toolTip = [@"Hey Skydive • " stringByAppendingString:text];
-    _icon.button.image = [NSImage imageWithSystemSymbolName:live ? @"waveform.circle.fill" : @"waveform.circle"
-                                  accessibilityDescription:_icon.button.toolTip];
+    NSImage *image = [NSBundle.mainBundle imageForResource:live ? @"Active" : @"Idle"];
+    [image setTemplate:YES];
+    image.accessibilityDescription = _icon.button.toolTip;
+    _icon.button.image = image;
 }
 
 - (void)idle:(NSString *)message {
@@ -155,6 +295,8 @@ static void askForAccessibility() {
 }
 
 - (void)refresh {
+    [_voicePoll invalidate];
+    _voicePoll = nil;
     if ([prefs() boolForKey:@"Paused"]) return [self idle:@"Paused"];
     if (_locked || _asleep || _inactive || !unlockedConsole()) return [self idle:@"Waiting for unlock"];
     if (!chatOpen()) return [self idle:@"Waiting for ChatGPT"];
@@ -182,44 +324,85 @@ static void askForAccessibility() {
     if (_diagnostics && ![_voice.diagnostic isEqualToString:[prefs() stringForKey:@"VoiceCheck"]])
         [prefs() setObject:_voice.diagnostic forKey:@"VoiceCheck"];
     switch (state) {
-        case MicState::active: return [self idle:@"Skydive is listening • Wake word paused"];
+        case MicState::active: {
+            // Re-arm promptly after Stop Voice. Keep the slower timer while
+            // idle, locked, paused or waiting for permissions.
+            __weak App *app = self;
+            _voicePoll = [NSTimer scheduledTimerWithTimeInterval:.3 repeats:NO block:^(NSTimer *timer) {
+                [app refresh];
+            }];
+            return [self idle:@"Skydive is listening • Wake word paused"];
+        }
         case MicState::unknown: return [self idle:@"Checking Skydive microphone…"];
         case MicState::idle: break;
     }
     bool closed = lidClosed();
     AVCaptureDevice *device = selectedMic(closed);
     if (!device) return [self idle:closed ? @"Open lid or choose an external mic" : @"Choose an available microphone"];
-    if (_listener && ![_listener.device.uniqueID isEqualToString:device.uniqueID]) [self stop];
-    if (_listener && now() - MAX(_started, _listener.lastBuffer) > 8)
+    BOOL speakers = speakerRoute(device);
+    if (!speakers) _bypassSpeakerProcessing = NO;
+    BOOL processing = speakers && !_bypassSpeakerProcessing;
+    if (_listener && (!_listener.device.connected || ![_listener.device.uniqueID isEqualToString:device.uniqueID]
+        || _listener.useSpeakerProcessing != processing)) [self stop];
+    if (_listener && now() - MAX(_started, _listener.lastBuffer) > 3) {
+        // A stalled processing unit must not strand the listener in a retry loop.
+        if (_listener.echoCancellationActive) _bypassSpeakerProcessing = YES;
         return [self idle:_listener.error ?: @"No audio • Retrying…"];
+    }
     if (!_listener) {
         __weak App *weakSelf = self;
         _started = now();
         Listener *listener = [[Listener alloc] initWithDevice:device wake:^(Listener *source, double timestamp){
             [weakSelf trigger:source detectedAt:timestamp];
         }];
+        listener.useSpeakerProcessing = processing;
         _listener = listener;
         dispatch_async(_sessions, ^{ [listener start]; });
     }
     if (_listener.error) return [self show:_listener.error listening:NO];
     if (_listener.lastBuffer == 0) return [self show:@"Starting microphone…" listening:NO];
+    if (_diagnostics && (![prefs() objectForKey:@"AudioSignal"] ||
+        [prefs() boolForKey:@"AudioSignal"] != _listener.hasSignal))
+        [prefs() setBool:_listener.hasSignal forKey:@"AudioSignal"];
+    if (_diagnostics && (![prefs() objectForKey:@"EchoCancellation"] ||
+        [prefs() boolForKey:@"EchoCancellation"] != _listener.echoCancellationActive))
+        [prefs() setBool:_listener.echoCancellationActive forKey:@"EchoCancellation"];
+    if (_diagnostics && (![prefs() objectForKey:@"Personalized"] ||
+        [prefs() boolForKey:@"Personalized"] != _listener.hasProfile))
+        [prefs() setBool:_listener.hasProfile forKey:@"Personalized"];
+    if (_listenOnly && _listener.nearCount!=[prefs() integerForKey:@"NearCount"])
+        [prefs() setInteger:_listener.nearCount forKey:@"NearCount"];
+    if ([prefs() boolForKey:@"VoiceSetupPending"] && !_settingUp && !NSApp.modalWindow &&
+        ![NSRunLoop.currentRunLoop.currentMode isEqual:NSEventTrackingRunLoopMode] &&
+        now()-_listener.lastBuffer<1 && _listener.device.connected) {
+        if (!neural::readProfile(neural::profileURL())) {
+            [self voiceSetup:nil];
+            return;
+        }
+        [prefs() removeObjectForKey:@"VoiceSetupPending"];
+    }
     if (_testOnce) {
         _testOnce = NO;
         if (now() < _testDeadline) [self test:nil];
     }
+    if (_listenOnly) return [self show:@"Testing wake phrase • Voice off" listening:YES];
     [self show:[NSString stringWithFormat:@"“%@” • %@", [prefs() stringForKey:@"WakeWord"], device.localizedName]
         listening:YES];
 }
 
 - (void)trigger:(Listener *)source detectedAt:(double)timestamp {
-    if (!source || source != _listener || _asleep || _locked || _inactive || [prefs() boolForKey:@"Paused"]) return;
-    if (_voice.pending || (_lastTrigger && now() - _lastTrigger < 2.0)) return;
+    if (_settingUp || [prefs() boolForKey:@"VoiceSetupPending"] || !source || source != _listener || _asleep || _locked || _inactive || [prefs() boolForKey:@"Paused"]) return;
+    if (source.echoCancellationActive && !speakerRoute(source.device)) return;
+    if (_voice.pending || (_lastTrigger && now() - _lastTrigger < (_listenOnly?1.0:2.0))) return;
+    if (_diagnostics) [prefs() setInteger:++_detections forKey:@"DetectedCount"];
+    if (_listenOnly) { _lastTrigger=now(); return; }
     const Activation activation{timestamp};
     if (!activation.eligible(now(), source.lastBuffer, source == _listener,
                              !unlockedConsole(), !source.error && source.device.connected,
                              AXIsProcessTrusted(), chatOpen(), [_voice readState])) return;
     _lastTrigger = now();
     __weak App *weakSelf = self;
+    if (_diagnostics) [prefs() setInteger:++_requests forKey:@"RequestCount"];
     [_voice beginWhile:^BOOL{
         App *app = weakSelf;
         return app && source == app->_listener && !app->_locked && !app->_asleep &&
@@ -230,11 +413,18 @@ static void askForAccessibility() {
     } completion:^{
         App *app = weakSelf;
         if (!app) return;
-        if (app->_diagnostics) [prefs() setObject:app->_voice.result forKey:@"VoiceResult"];
+        if (app->_diagnostics) {
+            [prefs() setObject:app->_voice.result forKey:@"VoiceResult"];
+            [prefs() setBool:app->_voice.retried forKey:@"Retried"];
+            if ([app->_voice.result isEqual:@"Voice is on"])
+                [prefs() setInteger:++app->_confirmations forKey:@"ConfirmedCount"];
+        }
         [app refresh];
     }];
 }
 
+#include "Panel.inc"
+#include "VoiceSetup.inc"
 - (void)selectOption:(NSMenuItem *)item {
     if ([[prefs() stringForKey:item.representedObject] isEqualToString:item.title]) return;
     [prefs() setObject:item.title forKey:item.representedObject];
@@ -267,8 +457,13 @@ static void askForAccessibility() {
     [self item:[prefs() boolForKey:@"Paused"] ? @"Resume Listening" : @"Pause Listening"
          inMenu:menu action:@selector(pause:)];
     NSMenu *phrases = [NSMenu new];
+    [self item:@"Voice Setup…" inMenu:menu action:@selector(voiceSetup:)];
     [self item:@"Wake Word" inMenu:menu action:NULL].submenu = phrases;
     for (auto word : words) [self addOption:@(word.name) key:@"WakeWord" to:phrases];
+    NSString *custom=[prefs() stringForKey:@"CustomWake"];
+    if (custom.length) [self addOption:custom key:@"WakeWord" to:phrases];
+    [phrases addItem:NSMenuItem.separatorItem];
+    [self item:custom.length ? @"Edit Custom Wake Word…" : @"Add Custom Wake Word…" inMenu:phrases action:@selector(editWake:)];
     NSMenu *sensitivity = [NSMenu new];
     [self item:@"Sensitivity" inMenu:menu action:NULL].submenu = sensitivity;
     for (auto level : levels) [self addOption:@(level.name) key:@"Sensitivity" to:sensitivity];
@@ -282,7 +477,6 @@ static void askForAccessibility() {
         option.representedObject = device.uniqueID;
         if ([choice isEqualToString:device.uniqueID]) option.state = NSControlStateValueOn;
     }
-    if (_listener.lastBuffer && !_listener.error && !_voice.pending) [self item:@"Test Start Voice" inMenu:menu action:@selector(test:)];
     [menu addItem:NSMenuItem.separatorItem];
     SMAppServiceStatus login = SMAppService.mainAppService.status;
     NSMenuItem *toggle = [self item:login == SMAppServiceStatusRequiresApproval ? @"Approve Open at Login…" : @"Open at Login"
@@ -330,7 +524,7 @@ static void askForAccessibility() {
 - (void)quit:(id)sender { [NSApp terminate:nil]; }
 - (void)applicationWillTerminate:(NSNotification *)note {
     [self stop];
-    for (NSString *key in @[@"Status", @"VoiceCheck", @"VoiceResult"]) [prefs() removeObjectForKey:key];
+    for (NSString *key in @[@"Status", @"VoiceCheck", @"VoiceResult", @"AudioSignal", @"EchoCancellation", @"Personalized", @"DetectedCount", @"RequestCount", @"ConfirmedCount", @"NearCount", @"Retried", @"ListenOnly"]) [prefs() removeObjectForKey:key];
 }
 @end
 

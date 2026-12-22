@@ -1,0 +1,269 @@
+- (void)editWake:(id)sender {
+    [_panel close];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSApp activate];
+        NSString *old=[prefs() stringForKey:@"CustomWake"];
+        NSAlert *alert=[NSAlert new];
+        alert.messageText=@"Custom wake word";
+        alert.informativeText=@"Choose a distinctive English word or phrase. Use 3–48 characters with letters and spaces only. Detection runs on this Mac.";
+        NSTextField *field=[[NSTextField alloc] initWithFrame:NSMakeRect(0,0,286,26)];
+        field.placeholderString=@"For example, Hey Nova";
+        field.stringValue=old ?: @"";
+        field.usesSingleLineMode=YES;
+        [field setAccessibilityLabel:@"Custom wake word"];
+        alert.accessoryView=field;
+        [alert addButtonWithTitle:@"Save and Use"];
+        [alert addButtonWithTitle:@"Cancel"];
+        if (old.length) [alert addButtonWithTitle:@"Remove"];
+        alert.window.initialFirstResponder=field;
+        while (true) {
+            NSModalResponse response=[alert runModal];
+            if (response==NSAlertThirdButtonReturn) {
+                if ([[prefs() stringForKey:@"WakeWord"] isEqualToString:old])
+                    [prefs() setObject:@(words[0].name) forKey:@"WakeWord"];
+                [prefs() removeObjectForKey:@"CustomWake"];
+            } else if (response==NSAlertFirstButtonReturn) {
+                NSArray *parts=[field.stringValue componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                NSString *phrase=[[parts filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]] componentsJoinedByString:@" "];
+                try {
+                    customTokens(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,phrase.UTF8String);
+                } catch(const std::exception &e) {
+                    alert.informativeText=@(e.what()); continue;
+                }
+                BOOL preset=NO;
+                for(auto w:words) if ([phrase caseInsensitiveCompare:@(w.name)]==NSOrderedSame) {
+                    phrase=@(w.name); preset=YES; break;
+                }
+                if (!preset) [prefs() setObject:phrase forKey:@"CustomWake"];
+                [prefs() setObject:phrase forKey:@"WakeWord"];
+            } else return;
+            [self stop];
+            [self refresh];
+            return;
+        }
+    });
+}
+- (void)updatePanel {
+    if (!_panel) return;
+    BOOL paused=[prefs() boolForKey:@"Paused"];
+    BOOL active=_listener.lastBuffer && !_listener.error && !_voice.pending && !paused;
+    [_summary showStatus:_status listening:active];
+    _pauseSwitch.state=paused ? NSControlStateValueOff : NSControlStateValueOn;
+    SMAppServiceStatus login=SMAppService.mainAppService.status;
+    _loginSwitch.state=login==SMAppServiceStatusEnabled ? NSControlStateValueOn : NSControlStateValueOff;
+    _loginSwitch.toolTip=login==SMAppServiceStatusRequiresApproval ? @"Approve in System Settings" : @"Start Hey Skydive when you sign in";
+}
+- (void)panelChoice:(NSPopUpButton *)sender {
+    if (sender.selectedItem.tag==101) { [self editWake:sender]; return; }
+    if (sender.tag==2) [self selectInput:sender.selectedItem];
+    else [self selectOption:sender.selectedItem];
+    [self updatePanel];
+}
+- (void)panelLogin:(id)sender { [self login:sender]; [self updatePanel]; }
+- (void)windowWillClose:(NSNotification *)note {
+    if (note.object!=_panel) return;
+    if (_outsideClick) { [NSEvent removeMonitor:_outsideClick]; _outsideClick=nil; }
+    if (_diagnostics) {
+        NSMutableDictionary *report=[[prefs() dictionaryForKey:@"PanelCheck"] mutableCopy];
+        if (report) { report[@"visible"]=@NO; [prefs() setObject:report forKey:@"PanelCheck"]; }
+    }
+}
+- (NSRect)statusButtonFrame {
+    NSStatusBarButton *button=_icon.button;
+    NSRect rect=[button.window convertRectToScreen:[button convertRect:button.bounds toView:nil]];
+    NSScreen *screen=button.window.screen;
+    if (screen) rect.size.height=MAX(rect.size.height,NSMaxY(screen.frame)-NSMinY(rect));
+    return rect;
+}
+- (void)outsidePressAt:(NSPoint)point {
+    // macOS can also report presses on our status item through the menu bar host.
+    // Let the button action handle that press exactly once.
+    if (NSPointInRect(point,[self statusButtonFrame])) return;
+    if (NSPointInRect(point,_panel.frame)) return;
+    [_panel fadeOut];
+}
+- (void)togglePanel:(id)sender {
+    [self handleStatusEvent:sender ? NSApp.currentEvent : nil];
+}
+- (void)handleStatusEvent:(NSEvent *)event {
+    if (_settingUp) return;
+    if (event && event.type==NSEventTypeLeftMouseDown) {
+        // Act immediately on the first press. Further events in the same
+        // macOS multi-click sequence must not reverse or restart the panel.
+        NSTimeInterval elapsed=event.timestamp-_lastIconPress;
+        if (_lastIconPress>0 && elapsed==0 && event.eventNumber==_lastIconEvent) return;
+        BOOL repeated=_lastIconPress>0 && event.clickCount>1 &&
+                      elapsed>=0 && elapsed<=NSEvent.doubleClickInterval;
+        _lastIconPress=event.timestamp;
+        _lastIconEvent=event.eventNumber;
+        if (repeated) return;
+    }
+    if (event && event.type==NSEventTypeRightMouseUp) {
+        if (_panel.visible) [_panel close];
+        NSMenu *menu=[NSMenu new];
+        [self menuNeedsUpdate:menu];
+        [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0,0) inView:_icon.button];
+        return;
+    }
+    if (_panel.visible) {
+        if (_panel.fading) [_panel fadeIn];
+        else [_panel fadeOut];
+        return;
+    }
+    NSRect anchor=[self statusButtonFrame];
+    NSScreen *screen=_icon.button.window.screen ?: NSScreen.mainScreen;
+    NSRect area=screen.visibleFrame;
+    NSRect bounds=NSMakeRect(0,0,356,270);
+    CGFloat barBottom=NSMaxY(area)<NSMaxY(screen.frame) ? NSMaxY(area) : NSMinY(anchor);
+    NSRect frame=NSOffsetRect(bounds,round(NSMidX(anchor)-NSMidX(bounds)),barBottom-NSHeight(bounds));
+    frame.origin.x=MAX(NSMinX(area)+4,MIN(frame.origin.x,NSMaxX(area)-360));
+    frame.origin.y=MAX(NSMinY(area),frame.origin.y);
+    _panel=[[WakePanel alloc] initWithContentRect:frame
+        styleMask:NSWindowStyleMaskBorderless|NSWindowStyleMaskNonactivatingPanel
+        backing:NSBackingStoreBuffered defer:NO];
+    _panel.delegate=self;
+    _panel.releasedWhenClosed=NO;
+    _panel.opaque=NO;
+    _panel.backgroundColor=NSColor.clearColor;
+    _panel.hasShadow=YES;
+    _panel.hidesOnDeactivate=NO;
+    _panel.level=NSPopUpMenuWindowLevel;
+    _panel.animationBehavior=NSWindowAnimationBehaviorNone;
+    _panel.collectionBehavior=NSWindowCollectionBehaviorTransient|NSWindowCollectionBehaviorMoveToActiveSpace|NSWindowCollectionBehaviorFullScreenAuxiliary;
+    NSView *host=[[NSView alloc] initWithFrame:bounds];
+    host.wantsLayer=YES;
+    _panel.contentView=host;
+    NSRect actual=_panel.frame;
+    _panel.originInPanel=NSMakePoint(NSMidX(anchor)-NSMinX(actual),NSHeight(actual));
+    NSView *v=[[NSView alloc] initWithFrame:bounds];
+    v.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
+    if (@available(macOS 26.0,*)) {
+        NSGlassEffectView *glass=[[NSGlassEffectView alloc] initWithFrame:bounds];
+        glass.style=NSGlassEffectViewStyleRegular;
+        glass.cornerRadius=30;
+        glass.contentView=v;
+        glass.wantsLayer=YES; [host addSubview:glass]; _panel.surface=glass;
+    } else {
+        NSVisualEffectView *base=[[NSVisualEffectView alloc] initWithFrame:bounds];
+        base.material=NSVisualEffectMaterialPopover;
+        base.blendingMode=NSVisualEffectBlendingModeBehindWindow;
+        base.state=NSVisualEffectStateActive;
+        base.wantsLayer=YES;
+        base.layer.cornerRadius=30;
+        base.layer.cornerCurve=kCACornerCurveContinuous;
+        base.layer.masksToBounds=YES;
+        [base addSubview:v];
+        [host addSubview:base]; _panel.surface=base;
+    }
+    auto capsule=^(NSButton *button, NSRect frame) {
+        if (@available(macOS 26.0,*)) {
+            NSGlassEffectView *pill=[[NSGlassEffectView alloc] initWithFrame:frame];
+            pill.cornerRadius=NSHeight(frame)/2;
+            if (@available(macOS 27.0,*)) pill.effectIsInteractive=YES;
+            NSView *inside=[[NSView alloc] initWithFrame:NSMakeRect(0,0,NSWidth(frame),NSHeight(frame))];
+            button.bordered=NO;
+            button.frame=NSInsetRect(inside.bounds,[button isKindOfClass:NSPopUpButton.class] ? 8 : 0,0);
+            button.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
+            [inside addSubview:button];
+            pill.contentView=inside;
+            [v addSubview:pill];
+        } else {
+            button.frame=frame;
+            [v addSubview:button];
+        }
+    };
+    auto label=^(NSString *s,CGFloat x,CGFloat y,CGFloat width,CGFloat size,BOOL bold){
+        NSTextField *l=[NSTextField labelWithString:s];
+        l.font=[NSFont systemFontOfSize:size weight:bold ? NSFontWeightSemibold : NSFontWeightRegular];
+        l.frame=NSMakeRect(x,y,width,21); l.lineBreakMode=NSLineBreakByTruncatingTail;
+        [v addSubview:l]; return l;
+    };
+    auto rule=^(CGFloat y){
+        NSBox *line=[[NSBox alloc] initWithFrame:NSMakeRect(22,y,312,1)];
+        line.boxType=NSBoxSeparator; [v addSubview:line];
+    };
+    auto toggle=^(NSString *title,CGFloat y,SEL action){
+        if (title.length) label(title,23,y,225,14,NO);
+        NSSwitch *sw=[NSSwitch new]; [sw sizeToFit];
+        [sw setFrameOrigin:NSMakePoint(332-sw.frame.size.width,y+1)];
+        sw.target=self; sw.action=action; [sw setAccessibilityLabel:title]; [v addSubview:sw]; return sw;
+    };
+    NSImageView *logo=[[NSImageView alloc] initWithFrame:NSMakeRect(15,201,54,54)];
+    logo.image=[NSBundle.mainBundle imageForResource:@"Hey"];logo.imageScaling=NSImageScaleProportionallyUpOrDown;
+    [v addSubview:logo];
+    label(@"Hey Skydive",73,229,121,17,YES);
+    _summary=[[ListeningBadge alloc] initWithFrame:NSMakeRect(73,203,0,21)];
+    [v addSubview:_summary];
+    _pauseSwitch=toggle(@"",217,@selector(pause:));
+    [_pauseSwitch setFrameOrigin:NSMakePoint(254-NSWidth(_pauseSwitch.frame),round(228-NSHeight(_pauseSwitch.frame)/2))];
+    [_pauseSwitch setAccessibilityLabel:@"Listen for wake word"];
+    _pauseSwitch.toolTip=@"Listen for wake word";
+    auto headerButton=^(NSString *symbol,NSString *name,NSColor *tint,CGFloat x,SEL action) {
+        NSImage *image=[[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:name]
+            imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:14 weight:NSFontWeightMedium]];
+        NSButton *button=[NSButton buttonWithImage:image target:self action:action];
+        button.imagePosition=NSImageOnly;
+        button.contentTintColor=tint;
+        button.toolTip=name;
+        [button setAccessibilityLabel:name];
+        capsule(button,NSMakeRect(x,213,30,30));
+    };
+    headerButton(@"mic.fill",@"Voice Setup",NSColor.systemBlueColor,266,@selector(voiceSetup:));
+    headerButton(@"power",@"Quit Hey Skydive",NSColor.labelColor,304,@selector(quit:));
+    rule(187);
+    NSArray *names=@[@"Wake word",@"Sensitivity",@"Microphone"];
+    NSMutableArray *values=[NSMutableArray array];
+    for (NSInteger i=0;i<3;i++) {
+        CGFloat y=154-i*42;
+        label(names[i],23,y,105,14,NO);
+        NSPopUpButton *p=[[NSPopUpButton alloc] initWithFrame:NSMakeRect(134,y-5,201,32) pullsDown:NO];
+
+        p.tag=i; p.target=self; p.action=@selector(panelChoice:); [p setAccessibilityLabel:names[i]];
+        NSString *key=i==0 ? @"WakeWord" : i==1 ? @"Sensitivity" : @"Input";
+        NSString *choice=[prefs() stringForKey:key];
+        auto add=^(NSString *title,NSString *value){
+            NSMenuItem *item=[[NSMenuItem alloc] initWithTitle:title action:NULL keyEquivalent:@""];
+            item.representedObject=i==2 ? value : key;
+            [p.menu addItem:item];
+            if ([choice isEqualToString:value]) [p selectItem:item];
+        };
+        if (i==0) {
+            for(auto w:words) add(@(w.name),@(w.name));
+            NSString *custom=[prefs() stringForKey:@"CustomWake"];
+            if (custom.length) add(custom,custom);
+            [p.menu addItem:NSMenuItem.separatorItem];
+            add(custom.length ? @"Edit Custom Wake Word…" : @"Add Custom Wake Word…",nil);
+            p.lastItem.tag=101;
+        }
+        if (i==1) { for(auto t:levels) add(@(t.name),@(t.name)); }
+        if (i==2) {
+            add(@"Automatic",nil);
+            for (AVCaptureDevice *d in microphones()) add(d.localizedName,d.uniqueID);
+            if (choice && ![choice isEqualToString:p.selectedItem.representedObject]) {
+                add(@"Unavailable microphone",choice);
+                p.selectedItem.enabled=NO;
+            }
+        }
+        capsule(p,NSMakeRect(136,y-6,196,32));
+        if (_diagnostics) [values addObject:p.titleOfSelectedItem ?: @"missing"];
+    }
+    rule(50);
+    _loginSwitch=toggle(@"Open at login",18,@selector(panelLogin:));
+    [self updatePanel];
+    [_panel fadeIn];
+    // Monitor only mouse presses delivered to other apps while the panel is visible.
+    // Local controls and their menus stay interactive. The other app gets the same click.
+    __weak App *owner=self;
+    _outsideClick=[NSEvent addGlobalMonitorForEventsMatchingMask:
+        NSEventMaskLeftMouseDown|NSEventMaskRightMouseDown|NSEventMaskOtherMouseDown
+        handler:^(NSEvent *event){
+            // Use the original press position even if the pointer has moved
+            // while the panel was being drawn.
+            NSPoint point=event.locationInWindow;
+            if (event.window) point=[event.window convertPointToScreen:point];
+            [owner outsidePressAt:point];
+        }];
+    if (_diagnostics) {
+        [prefs() setObject:@{@"visible":@(_panel.visible), @"choices":values, @"login":@(_loginSwitch.state), @"enabled":@(_pauseSwitch.state)} forKey:@"PanelCheck"];
+    }
+}
