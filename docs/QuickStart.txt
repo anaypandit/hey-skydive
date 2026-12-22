@@ -16,7 +16,10 @@ Get started
    is off, and the mic and permissions are ready. Choose Start Setup.
    Say the phrase three times with a second between tries, then once more
    to check. Skip for Now keeps the generic detector and stops reminders.
-4. Click the cursor in the menu bar to choose a phrase and microphone.
+4. Click the cursor in the menu bar. Choose a wake word, then use the
+   Require “Hey” switch to choose “Skydive” or “Hey Skydive”. The preview
+   shows exactly what to say. For a custom word,
+   enter just the word, such as Nova. The same switch works for it too.
    Automatic follows the Mac’s default input. A selected mic stays pinned.
    The blue mic beside the power icon opens Voice Setup. Use it to retrain
    after a change of phrase, microphone or speaking distance.
@@ -30,7 +33,7 @@ Fewer false triggers or a longer phrase. Repeat Voice Setup after a mic change.
 The neural detector uses openWakeWord speech features and your three examples.
 Phrases without a profile use the generic English keyword detector. Run Voice
 Setup again if you previously set up a profile with version 1.4.
-Switching to another phrase disables the profile until you switch back.
+Changing the word or the switch pauses that profile until you switch back.
 There is one profile per macOS user. A successful new setup replaces it.
 Use Voice Setup and Forget Voice to delete the saved patterns.
 

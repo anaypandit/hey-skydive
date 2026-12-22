@@ -1,4 +1,5 @@
 #import "Listener.h"
+#import "WakePhrase.h"
 #import "VoiceProfile.h"
 #import "SpeakerInput.h"
 #include "Detector.hpp"
@@ -19,6 +20,7 @@
     AVCaptureSession *_session;
     AVAudioEngine *_engine;
     std::unique_ptr<Detector> _detector;
+    std::unique_ptr<HeyGate> _heyGate;
     std::vector<float> _samples;
     std::unique_ptr<neural::Matcher> _matcher;
     std::unique_ptr<neural::Stream> _stream;
@@ -87,26 +89,21 @@
     if (self.invalidated) return;
     try {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-        _matcher = std::make_unique<neural::Matcher>(neural::loadProfile([defaults stringForKey:@"WakeWord"]));
+        NSString *phrase=wake::phrase(defaults);
+        const std::string dir=NSBundle.mainBundle.resourcePath.fileSystemRepresentation;
+        _matcher = std::make_unique<neural::Matcher>(neural::loadProfile(phrase));
         _cutoff = _matcher->threshold(neural::sensitivity([defaults stringForKey:@"Sensitivity"]));
         self.hasProfile = _cutoff>0;
-        _stream = std::make_unique<neural::Stream>(NSBundle.mainBundle.resourcePath.fileSystemRepresentation);
+        _stream = std::make_unique<neural::Stream>(dir);
+        if (wake::hasHey(phrase)) _heyGate=std::make_unique<HeyGate>(dir,phrase.length>14);
         // The generic spotter is only a fallback for a phrase without enrollment.
         if (!self.hasProfile) {
-            auto word = words[0];
+            std::string encoded,spoken=phrase.UTF8String;
+            const auto word=keywordForPhrase(dir,spoken,encoded);
             auto tuning = levels[0];
-            for (auto option : words)
-                if ([[defaults stringForKey:@"WakeWord"] isEqualToString:@(option.name)]) word = option;
-            std::string encoded;
-            NSString *custom=[defaults stringForKey:@"CustomWake"];
-            if (custom.length && [custom isEqualToString:[defaults stringForKey:@"WakeWord"]]) {
-                encoded=customTokens(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,custom.UTF8String);
-                word={custom.UTF8String,encoded.c_str(),2};
-            }
             for (auto option : levels)
                 if ([[defaults stringForKey:@"Sensitivity"] isEqualToString:@(option.name)]) tuning = option;
-            _detector = std::make_unique<Detector>(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,
-                                                   word, tuning);
+            _detector = std::make_unique<Detector>(dir,word,tuning);
         }
     } catch (const std::exception &e) {
         self.error = @(e.what());
@@ -187,8 +184,10 @@
     bool hit = false;
     try {
         if (example || _cutoff>0) {
+            if (_heyGate) _heyGate->feed(samples,count);
             _stream->feed(samples,count,example!=nil,[&](const neural::Pattern &pattern) {
-                NSData *features=neural::encodePattern(pattern);
+                // Empty data asks the setup window to prompt again without storing a sample.
+                NSData *features=(_heyGate && !_heyGate->take(true)) ? NSData.data : neural::encodePattern(pattern);
                 dispatch_async(dispatch_get_main_queue(), ^{
                     if (!self.invalidated && self.onExample==example) example(features);
                 });
@@ -198,7 +197,7 @@
                     self.nearCount+=1;
                     _lastNear=timestamp;
                 }
-                if(score<_cutoff)return false;
+                if(score<_cutoff || (_heyGate && !_heyGate->take()))return false;
                 hit = true;
                 return true;
             });

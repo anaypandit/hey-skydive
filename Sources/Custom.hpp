@@ -6,7 +6,7 @@
 #include <stdexcept>
 
 // Unigram Viterbi segmentation using the scores from this model's SentencePiece vocabulary.
-inline std::string customTokens(const std::string &dir, std::string phrase) {
+inline std::string customTokens(const std::string &dir, std::string phrase, int minimumLetters=3) {
     if (phrase.empty() || phrase.size()>48) throw std::runtime_error("Use up to 48 characters.");
     int letters=0;
     for (char &ch:phrase) {
@@ -14,7 +14,7 @@ inline std::string customTokens(const std::string &dir, std::string phrase) {
         if (ch>='A' && ch<='Z') ++letters;
         else if (ch!=' ') throw std::runtime_error("Use English letters and spaces only.");
     }
-    if (letters<3) throw std::runtime_error("Use at least three letters.");
+    if (letters<minimumLetters) throw std::runtime_error("Use at least three letters.");
     std::ifstream in(dir+"/unigram.txt");
     std::vector<std::pair<std::string,double>> vocab;
     std::string token; double score;

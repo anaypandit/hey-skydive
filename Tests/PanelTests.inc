@@ -1,6 +1,6 @@
 // Included only in the App implementation of the standalone panel tests.
 - (int)checkPanel {
-    [prefs() registerDefaults:@{@"WakeWord":@"Hey Skydive",@"Sensitivity":@"Balanced"}];
+    [prefs() registerDefaults:@{@"WakeWord":@"Skydive",@"RequireHey":@YES,@"Sensitivity":@"Balanced"}];
     _voice=[VoiceControl new];
     _status=@"Listening for wake word";
     _icon = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
@@ -60,7 +60,19 @@
     [self menuNeedsUpdate:menu];
     NSCAssert(![menu itemWithTitle:@"Test Start Voice"] && ![menu itemWithTitle:@"Test Voice"],@"no test entry");
     NSCAssert([menu itemWithTitle:@"Quit Hey Skydive"].action==@selector(quit:),@"standard right-click quit");
-    puts("PASS power icon, hit area, accessible name, layout, voice setup and context menu");
+    NSCAssert(_heySwitch && _heySwitch.action==@selector(toggleHey:),@"prefix switch");
+    NSMenuItem *require=[menu itemWithTitle:@"Require “Hey”"];
+    NSCAssert(require && require.action==@selector(toggleHey:) && require.state==_heySwitch.state,@"same prefix setting in right-click menu");
+    NSMenu *choices=[menu itemWithTitle:@"Wake Word"].submenu;
+    for(NSString *name in wake::presets()) NSCAssert([choices itemWithTitle:name],@"base preset");
+    for(NSMenuItem *item in choices.itemArray) NSCAssert(!wake::hasHey(item.title),@"no prefixed duplicate");
+    NSCAssert([_spokenPreview.toolTip isEqual:wake::phrase(prefs())],@"preview matches listener");
+    NSRect hey=[_heySwitch convertRect:_heySwitch.bounds toView:_panel.surface];
+    NSCAssert(NSMinY(hey)>140 && NSMaxY(hey)<188 && NSMaxX(_spokenPreview.frame)<NSMinX(hey),@"prefix row fits");
+    NSPoint switchPoint=[_heySwitch convertPoint:NSMakePoint(NSMidX(_heySwitch.bounds),NSMidY(_heySwitch.bounds)) toView:_panel.contentView];
+    NSView *switchHit=[_panel.contentView hitTest:switchPoint];
+    NSCAssert(switchHit==_heySwitch || [switchHit isDescendantOf:_heySwitch],@"switch receives clicks");
+    puts("PASS prefix switch, preview, wake menu, power icon, accessible name and Voice Setup");
     NSRect login=[_loginSwitch convertRect:_loginSwitch.bounds toView:_panel.surface];
     CGFloat separation=NSMinY(login);
     printf("Bottom padding %.1f points\n",separation);
@@ -83,7 +95,7 @@
     printf("Opening at 90ms: scale %.3f, alpha %.3f, origin %.1f %.1f, flipped %d\n",size(),_panel.alphaValue,_panel.originInPanel.x,_panel.originInPanel.y,_panel.contentView.layer.geometryFlipped);
     NSCAssert(_panel.reduceMotion || (size()>.045 && size()<1),@"grows");
     NSCAssert(_panel.originInPanel.y<=NSHeight(_panel.frame),@"origin stays within host");
-    NSCAssert(NSHeight(_panel.surface.frame)==270 && NSWidth(_panel.surface.frame)==356,@"glass layout preserved");
+    NSCAssert(NSHeight(_panel.surface.frame)==310 && NSWidth(_panel.surface.frame)==356,@"glass layout preserved");
     NSCAssert(_panel.surface.layer.superlayer==_panel.contentView.layer,@"glass is animated");
     press();pump(.25); NSCAssert(!_panel.visible,@"close while appearing");
     press();pump(.40);press();pump(.08);

@@ -39,7 +39,7 @@ static inline Profile decodeProfile(NSArray *array) {
 }
 static inline Profile loadProfile(NSString *phrase) {
     NSDictionary *dict=readProfile(profileURL());
-    return [dict[@"version"] isEqual:@2] && [dict[@"phrase"] isEqual:phrase] ? decodeProfile(dict[@"samples"]) : Profile{};
+    return [dict[@"version"] isEqual:@2] && [dict[@"phrase"] caseInsensitiveCompare:phrase]==NSOrderedSame ? decodeProfile(dict[@"samples"]) : Profile{};
 }
 static inline BOOL saveProfile(NSURL *url, NSString *phrase, const Profile &profile) {
     if(!phrase.length || !cutoff(profile)) return NO;

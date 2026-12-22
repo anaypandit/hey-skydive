@@ -8,6 +8,7 @@
 
 #include <cstring>
 #include <array>
+#include <vector>
 #include <algorithm>
 
 struct WakeWord {
@@ -29,8 +30,22 @@ inline constexpr WakeWord words[] = {
     {"Skydive", "▁S K Y D IVE\n▁S K Y ▁DI VE\n"},
     {"Hey Skydive", "▁HE Y ▁S K Y D IVE\n▁HE Y ▁S K Y ▁DI VE\n", 1,
         "▁HE Y ▁S K Y ▁DR IVE @ignore\n▁HE Y ▁S K Y D RI VE @ignore\n"
-        "▁HE Y ▁S K Y ▁DI E @weak\n▁HE Y ▁S K Y ▁TIME @ignore\n"}
+        "▁HE Y ▁S K Y ▁DI E @weak\n▁HE Y ▁S K Y ▁TIME @ignore\n"},
+    {"Sky", "▁S K Y\n▁S K Y E\n▁S K Y PE @ignore\n▁S CO T T @ignore\n"},
+    {"Hey Computer", "▁HE Y ▁COMP U TER\n▁HE Y ▁COMP U TE @ignore\n"
+                     "▁HE Y ▁COM M U TER @ignore\n▁HE Y ▁COMP U TER S @ignore\n",3},
+    {"Hey Jarvis", "▁HE Y ▁JA R VI S\n▁HE Y ▁JA R ▁VI S\n▁HE Y ▁JA R VI CE\n"}
 };
+
+// Own both strings at the call site until Detector has copied the tokens.
+// Apply the prefix separately so the 48-character limit is for the word alone.
+inline WakeWord keywordForPhrase(const std::string &dir, const std::string &phrase, std::string &tokens) {
+    for (const auto &word : words) if (word.name==phrase) return word;
+    const bool hey=phrase.rfind("Hey ",0)==0;
+    // A pre-toggle custom phrase like "Hey Jo" could have a short base.
+    tokens=(hey ? "▁HE Y " : "") + customTokens(dir,hey ? phrase.substr(4) : phrase,1);
+    return {phrase.c_str(),tokens.c_str(),2};
+}
 
 struct Tuning {
     const char *name;
@@ -210,5 +225,39 @@ private:
             SherpaOnnxDestroyKeywordResult(result);
         }
         return hit;
+    }
+};
+
+// A personal template can match the ending alone. Require a recent independent
+// "Hey" detection before accepting a learned match, then consume it once.
+class HeyGate {
+    // Only run the extra model on candidates. Keep a bounded, in-memory ring
+    // and forget it after each match or enrollment attempt.
+    Detector prefix;
+    std::vector<float> ring,clip;
+    int pos=0;
+public:
+    explicit HeyGate(const std::string &dir, bool longPhrase=false)
+        : prefix(dir,{"Hey","▁HE Y\n",1},{"Prefix",2.1f,.03f}),
+          ring(longPhrase ? 43200 : 25600), clip(ring.size()+4800) {}
+    void feed(const float *data,int count) {
+        while (count>0) {
+            int n=std::min(count,(int)ring.size()-pos);
+            std::copy_n(data,n,ring.begin()+pos);
+            pos=(pos+n)%ring.size();
+            data+=n;count-=n;
+        }
+    }
+    bool take(bool enrolling=false) {
+        std::rotate_copy(ring.begin(),ring.begin()+pos,ring.end(),clip.begin());
+        // A small shift gives fast speech another alignment against the decoder.
+        bool found=false;
+        for (int skip:{0,480}) {
+            prefix.reset();
+            if (prefix.feed(clip.data()+skip,(int)clip.size()-skip)) {found=true;break;}
+        }
+        std::fill(clip.begin(),clip.end(),0);
+        if (found || enrolling) std::fill(ring.begin(),ring.end(),0);
+        return found;
     }
 };

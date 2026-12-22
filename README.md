@@ -8,7 +8,7 @@ Start ChatGPT’s Skydive voice with **“Hey Skydive”** or a phrase of your o
 
 **[Download for Apple silicon](https://github.com/anaypandit/hey-skydive/releases/latest)** · [Set up](#get-started) · [Choose a phrase](#choose-a-wake-phrase) · [Build from source](#build-from-source)
 
-<img src="docs/images/listening.png" width="48%" alt="Light menu bar panel listening for Hey Skydive on the default microphone"> <img src="docs/images/custom-panel.png" width="48%" alt="Dark panel listening for Hey Nova on a Bluetooth headset">
+<img src="docs/images/listening.png" width="48%" alt="Skydive with Require Hey on. Say Hey Skydive."> <img src="docs/images/custom-panel.png" width="48%" alt="Custom word Nova with Require Hey off and a Bluetooth headset selected">
 
 </div>
 
@@ -53,13 +53,21 @@ Skipping dismisses the invitation. Each Mac user can save one voice profile. **S
 
 ## Choose a wake phrase
 
-Click the outlined cursor in the menu bar and open **Wake word**. Pick **Hey Skydive**, **Computer**, **Hey Sky**, **Jarvis** or **Skydive**.
+Click the outlined cursor in the menu bar. Under **Wake word**, pick **Skydive**, **Computer**, **Sky** or **Jarvis**. The **Require “Hey”** switch directly below shows what to say.
 
-For your own phrase, choose **Add Custom Wake Word…**, type something distinctive like **Hey Nova** and click **Save and Use**. Use at least three English letters. Spaces are allowed, up to 48 characters total.
+| Wake word | Switch on | Switch off |
+| --- | --- | --- |
+| Skydive | “Hey Skydive” | “Skydive” |
+| Computer | “Hey Computer” | “Computer” |
+| Nova (custom) | “Hey Nova” | “Nova” |
 
-<p align="center"><img src="docs/images/custom.png" width="44%" alt="Saving Hey Nova as a custom wake phrase"> <img src="docs/images/manage.png" width="37%" alt="Voice Setup for Hey Nova with Set Up Again and Forget Voice"></p>
+To add your own, choose **Add Custom Wake Word…**, enter **Nova** or another distinctive word or short phrase, then click **Save and Use**. Use at least three English letters and up to 48 characters including spaces. Leave “Hey” to the switch.
 
-Only one phrase is active at a time. Switch back to a trained phrase to reuse its profile. Choose **Edit Custom Wake Word…** to change or remove your phrase. Removing the active custom phrase selects **Computer**.
+<p align="center"><img src="docs/images/custom.png" width="44%" alt="Saving Nova as a custom wake word"> <img src="docs/images/manage.png" width="37%" alt="Voice Setup for Hey Nova with Set Up Again and Forget Voice"></p>
+
+Voice Setup trains the full phrase in the preview. Changing the word or switch keeps your saved profile. Switch back to that exact phrase to use it again, or click the blue mic to train the new phrase.
+
+Use **Edit Custom Wake Word…** to change or remove a word. Removing the active custom word selects **Computer** and keeps the switch as you set it.
 
 ## Use the menu bar
 

@@ -19,7 +19,7 @@
     [prefs() removeObjectForKey:@"VoiceSetupPending"];
     [_panel close];
     [NSApp activate];
-    NSString *phrase=[prefs() stringForKey:@"WakeWord"];
+    NSString *phrase=wake::phrase(prefs());
     NSString *saved=neural::readProfile(neural::profileURL())[@"phrase"];
     NSAlert *intro=[NSAlert new];
     intro.messageText=@"Voice Setup";
@@ -77,6 +77,10 @@
     __weak Listener *weakSource=source;
     source.onExample=^(NSData *sample) {
         if(weakSource!=self->_listener || !weakSource || NSApp.modalWindow!=guide.window) return;
+        if(!sample.length) {
+            label.stringValue=@"Try again, starting with “Hey”";
+            return;
+        }
         if(examples.count<3) {
             [examples addObject:sample];
             bar.doubleValue=examples.count;
@@ -107,7 +111,7 @@
     NSTimer *guard=[NSTimer timerWithTimeInterval:.25 repeats:YES block:^(NSTimer *timer) {
         if (NSApp.modalWindow!=guide.window) return;
         if (source!=self->_listener || source.error || !source.device.connected ||
-            ![phrase isEqual:[prefs() stringForKey:@"WakeWord"]] || now()>end) {
+            ![phrase isEqual:wake::phrase(prefs())] || now()>end) {
             failure=@"Setup timed out or the microphone became unavailable. No changes were saved.";
             [NSApp stopModal];
         }

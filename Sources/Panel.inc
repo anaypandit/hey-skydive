@@ -5,9 +5,9 @@
         NSString *old=[prefs() stringForKey:@"CustomWake"];
         NSAlert *alert=[NSAlert new];
         alert.messageText=@"Custom wake word";
-        alert.informativeText=@"Choose a distinctive English word or phrase. Use 3–48 characters with letters and spaces only. Detection runs on this Mac.";
+        alert.informativeText=@"Enter a word or short phrase using 3–48 English letters and spaces. Leave out “Hey” and use the Require “Hey” switch to add it.";
         NSTextField *field=[[NSTextField alloc] initWithFrame:NSMakeRect(0,0,286,26)];
-        field.placeholderString=@"For example, Hey Nova";
+        field.placeholderString=@"For example, Nova";
         field.stringValue=old ?: @"";
         field.usesSingleLineMode=YES;
         [field setAccessibilityLabel:@"Custom wake word"];
@@ -19,23 +19,13 @@
         while (true) {
             NSModalResponse response=[alert runModal];
             if (response==NSAlertThirdButtonReturn) {
-                if ([[prefs() stringForKey:@"WakeWord"] isEqualToString:old])
-                    [prefs() setObject:@(words[0].name) forKey:@"WakeWord"];
-                [prefs() removeObjectForKey:@"CustomWake"];
+                wake::removeCustom(prefs());
             } else if (response==NSAlertFirstButtonReturn) {
-                NSArray *parts=[field.stringValue componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-                NSString *phrase=[[parts filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]] componentsJoinedByString:@" "];
                 try {
-                    customTokens(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,phrase.UTF8String);
+                    wake::saveCustom(prefs(),field.stringValue,NSBundle.mainBundle.resourcePath.fileSystemRepresentation);
                 } catch(const std::exception &e) {
                     alert.informativeText=@(e.what()); continue;
                 }
-                BOOL preset=NO;
-                for(auto w:words) if ([phrase caseInsensitiveCompare:@(w.name)]==NSOrderedSame) {
-                    phrase=@(w.name); preset=YES; break;
-                }
-                if (!preset) [prefs() setObject:phrase forKey:@"CustomWake"];
-                [prefs() setObject:phrase forKey:@"WakeWord"];
             } else return;
             [self stop];
             [self refresh];
@@ -43,11 +33,23 @@
         }
     });
 }
+- (void)toggleHey:(id)sender {
+    BOOL enabled=sender && sender==_heySwitch ? _heySwitch.state==NSControlStateValueOn : ![prefs() boolForKey:@"RequireHey"];
+    [prefs() setBool:enabled forKey:@"RequireHey"];
+    [self stop];
+    [self refresh];
+    [self updatePanel];
+}
 - (void)updatePanel {
     if (!_panel) return;
     BOOL paused=[prefs() boolForKey:@"Paused"];
     BOOL active=_listener.lastBuffer && !_listener.error && !_voice.pending && !paused;
     [_summary showStatus:_status listening:active];
+    _heySwitch.state=[prefs() boolForKey:@"RequireHey"] ? NSControlStateValueOn : NSControlStateValueOff;
+    NSString *phrase=wake::phrase(prefs());
+    _spokenPreview.stringValue=[NSString stringWithFormat:@"“%@”",phrase];
+    _spokenPreview.toolTip=phrase;
+    _heySwitch.toolTip=[NSString stringWithFormat:@"Say “%@” to start voice",phrase];
     _pauseSwitch.state=paused ? NSControlStateValueOff : NSControlStateValueOn;
     SMAppServiceStatus login=SMAppService.mainAppService.status;
     _loginSwitch.state=login==SMAppServiceStatusEnabled ? NSControlStateValueOn : NSControlStateValueOff;
@@ -113,7 +115,7 @@
     NSRect anchor=[self statusButtonFrame];
     NSScreen *screen=_icon.button.window.screen ?: NSScreen.mainScreen;
     NSRect area=screen.visibleFrame;
-    NSRect bounds=NSMakeRect(0,0,356,270);
+    NSRect bounds=NSMakeRect(0,0,356,310);
     CGFloat barBottom=NSMaxY(area)<NSMaxY(screen.frame) ? NSMaxY(area) : NSMinY(anchor);
     NSRect frame=NSOffsetRect(bounds,round(NSMidX(anchor)-NSMidX(bounds)),barBottom-NSHeight(bounds));
     frame.origin.x=MAX(NSMinX(area)+4,MIN(frame.origin.x,NSMaxX(area)-360));
@@ -183,19 +185,19 @@
         line.boxType=NSBoxSeparator; [v addSubview:line];
     };
     auto toggle=^(NSString *title,CGFloat y,SEL action){
-        if (title.length) label(title,23,y,225,14,NO);
+        if (title.length) label(title,23,y,110,14,NO);
         NSSwitch *sw=[NSSwitch new]; [sw sizeToFit];
         [sw setFrameOrigin:NSMakePoint(332-sw.frame.size.width,y+1)];
         sw.target=self; sw.action=action; [sw setAccessibilityLabel:title]; [v addSubview:sw]; return sw;
     };
-    NSImageView *logo=[[NSImageView alloc] initWithFrame:NSMakeRect(15,201,54,54)];
+    NSImageView *logo=[[NSImageView alloc] initWithFrame:NSMakeRect(15,241,54,54)];
     logo.image=[NSBundle.mainBundle imageForResource:@"Hey"];logo.imageScaling=NSImageScaleProportionallyUpOrDown;
     [v addSubview:logo];
-    label(@"Hey Skydive",73,229,121,17,YES);
-    _summary=[[ListeningBadge alloc] initWithFrame:NSMakeRect(73,203,0,21)];
+    label(@"Hey Skydive",73,269,121,17,YES);
+    _summary=[[ListeningBadge alloc] initWithFrame:NSMakeRect(73,243,0,21)];
     [v addSubview:_summary];
-    _pauseSwitch=toggle(@"",217,@selector(pause:));
-    [_pauseSwitch setFrameOrigin:NSMakePoint(254-NSWidth(_pauseSwitch.frame),round(228-NSHeight(_pauseSwitch.frame)/2))];
+    _pauseSwitch=toggle(@"",257,@selector(pause:));
+    [_pauseSwitch setFrameOrigin:NSMakePoint(254-NSWidth(_pauseSwitch.frame),round(268-NSHeight(_pauseSwitch.frame)/2))];
     [_pauseSwitch setAccessibilityLabel:@"Listen for wake word"];
     _pauseSwitch.toolTip=@"Listen for wake word";
     auto headerButton=^(NSString *symbol,NSString *name,NSColor *tint,CGFloat x,SEL action) {
@@ -206,15 +208,20 @@
         button.contentTintColor=tint;
         button.toolTip=name;
         [button setAccessibilityLabel:name];
-        capsule(button,NSMakeRect(x,213,30,30));
+        capsule(button,NSMakeRect(x,253,30,30));
     };
     headerButton(@"mic.fill",@"Voice Setup",NSColor.systemBlueColor,266,@selector(voiceSetup:));
     headerButton(@"power",@"Quit Hey Skydive",NSColor.labelColor,304,@selector(quit:));
-    rule(187);
+    rule(227);
+    _heySwitch=toggle(@"Require “Hey”",153,@selector(toggleHey:));
+    _spokenPreview=label(@"",136,153,130,12,NO);
+    _spokenPreview.textColor=NSColor.secondaryLabelColor;
+    _spokenPreview.alignment=NSTextAlignmentRight;
+    _spokenPreview.lineBreakMode=NSLineBreakByTruncatingMiddle;
     NSArray *names=@[@"Wake word",@"Sensitivity",@"Microphone"];
     NSMutableArray *values=[NSMutableArray array];
     for (NSInteger i=0;i<3;i++) {
-        CGFloat y=154-i*42;
+        CGFloat y=i==0 ? 194 : 154-i*42;
         label(names[i],23,y,105,14,NO);
         NSPopUpButton *p=[[NSPopUpButton alloc] initWithFrame:NSMakeRect(134,y-5,201,32) pullsDown:NO];
 
@@ -228,7 +235,7 @@
             if ([choice isEqualToString:value]) [p selectItem:item];
         };
         if (i==0) {
-            for(auto w:words) add(@(w.name),@(w.name));
+            for(NSString *word in wake::presets()) add(word,word);
             NSString *custom=[prefs() stringForKey:@"CustomWake"];
             if (custom.length) add(custom,custom);
             [p.menu addItem:NSMenuItem.separatorItem];
@@ -264,6 +271,6 @@
             [owner outsidePressAt:point];
         }];
     if (_diagnostics) {
-        [prefs() setObject:@{@"visible":@(_panel.visible), @"choices":values, @"login":@(_loginSwitch.state), @"enabled":@(_pauseSwitch.state)} forKey:@"PanelCheck"];
+        [prefs() setObject:@{@"visible":@(_panel.visible), @"choices":values, @"requireHey":@(_heySwitch.state), @"login":@(_loginSwitch.state), @"enabled":@(_pauseSwitch.state)} forKey:@"PanelCheck"];
     }
 }

@@ -6,6 +6,12 @@ The table below records earlier generic detector checks on a single Apple silico
 
 After building, run `./Tests/first-run.sh` in an interactive macOS session. The test uses simulated devices, isolated preferences, a temporary profile directory and synthetic features. It exercises delayed permissions, Keep Paused, skipping setup, automatic enrollment, the fourth check and cancellation with an existing profile. It does not use the microphone or start Skydive.
 
+## Require “Hey”
+
+Run `./Tests/phrases.sh` to check the four presets, a custom word (Nova) and a custom phrase (Blue Moon) using three synthetic voices. It tests the word alone with the switch off, the prefixed phrase with it on, and bare-word rejection with it on. It also tests the prefix check with synthetic voice profiles. These are regression checks using generated clips, not estimates of recognition in a room.
+
+The first-run tests cover settings migration, preview selection, custom word edits, a missing prefix during training, ignoring stale detections and restoring a matching profile. The panel tests check that the switch receives clicks and matches the right-click menu.
+
 ## Reproduce the generic detector tests
 
 Run `./build.sh` and `./Tests/run.sh` from the project root. The script generates 270 local WAV files with six macOS voices and caches them in `.build/trials`. It runs each clip through two phrase settings twice, first clean and then with attenuation, synthetic reflections and noise. It uses Balanced sensitivity. Voice availability and synthesis can vary across macOS versions.

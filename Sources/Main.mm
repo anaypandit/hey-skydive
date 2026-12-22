@@ -4,6 +4,7 @@
 #import <IOKit/IOKitLib.h>
 #import <CoreAudio/CoreAudio.h>
 #import "Listener.h"
+#import "WakePhrase.h"
 #import "SpeakerInput.h"
 #import "VoiceProfile.h"
 #import "VoiceControl.h"
@@ -171,7 +172,8 @@ static void askForAccessibility() {
     NSTimeInterval _lastIconPress;
     NSInteger _lastIconEvent;
     ListeningBadge *_summary;
-    NSSwitch *_pauseSwitch, *_loginSwitch;
+    NSSwitch *_pauseSwitch, *_loginSwitch, *_heySwitch;
+    NSTextField *_spokenPreview;
     Listener *_listener;
     dispatch_queue_t _sessions;
     NSString *_status;
@@ -186,7 +188,8 @@ static void askForAccessibility() {
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
-    [prefs() registerDefaults:@{@"WakeWord": @(words[4].name), @"Sensitivity": @(levels[1].name)}];
+    wake::migrate(prefs());
+    [prefs() registerDefaults:@{@"WakeWord": @"Skydive", @"Sensitivity": @(levels[1].name)}];
     _voice = [VoiceControl new];
     NSArray *args = NSProcessInfo.processInfo.arguments;
     _diagnostics = [args containsObject:@"--diagnostics"];
@@ -386,7 +389,7 @@ static void askForAccessibility() {
         if (now() < _testDeadline) [self test:nil];
     }
     if (_listenOnly) return [self show:@"Testing wake phrase • Voice off" listening:YES];
-    [self show:[NSString stringWithFormat:@"“%@” • %@", [prefs() stringForKey:@"WakeWord"], device.localizedName]
+    [self show:[NSString stringWithFormat:@"“%@” • %@", wake::phrase(prefs()), device.localizedName]
         listening:YES];
 }
 
@@ -459,7 +462,9 @@ static void askForAccessibility() {
     NSMenu *phrases = [NSMenu new];
     [self item:@"Voice Setup…" inMenu:menu action:@selector(voiceSetup:)];
     [self item:@"Wake Word" inMenu:menu action:NULL].submenu = phrases;
-    for (auto word : words) [self addOption:@(word.name) key:@"WakeWord" to:phrases];
+    [self item:@"Require “Hey”" inMenu:menu action:@selector(toggleHey:)].state =
+        [prefs() boolForKey:@"RequireHey"] ? NSControlStateValueOn : NSControlStateValueOff;
+    for (NSString *word in wake::presets()) [self addOption:word key:@"WakeWord" to:phrases];
     NSString *custom=[prefs() stringForKey:@"CustomWake"];
     if (custom.length) [self addOption:custom key:@"WakeWord" to:phrases];
     [phrases addItem:NSMenuItem.separatorItem];

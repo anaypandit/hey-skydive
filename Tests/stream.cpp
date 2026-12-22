@@ -13,7 +13,7 @@ int main(int argc, char **argv) {
         std::vector<float> silence(16000);
         if (one.feed(silence.data(),silence.size())) return 3;
     }
-    puts("All 5 presets x 3 sensitivity levels initialized and rejected silence");
+    puts("All 8 preset phrases x 3 sensitivity levels initialized and rejected silence");
     int failures=0;
     for (bool room : {false,true}) for (int chunk : {160,512,1024}) {
         Detector detector(argv[1],words[4],levels[1]);
