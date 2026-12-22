@@ -32,8 +32,6 @@ Ask a question, tell Skydive **“stop listening,”** and come back hands-free.
 | [Voice recovery](Sources/VoiceControl.mm) | More Skydive controls are recognized, cold launches have time to finish, and a stalled start gets one guarded retry. |
 | [Testing](docs/testing.md) | New tests cover enrollment, changing audio buffers, background noise, wake timing and recovery. |
 
-This work builds on [casperamy’s original v1.3](https://github.com/casperamy/hey-skydive/tree/6ce9361a7e0e9c09c44514cf65fb577a4a2b64ec), which introduced the menu bar helper, preset keyword detection, input and login settings, and Skydive voice controls. [Compare this edition with v1.3](https://github.com/anaypandit/hey-skydive/compare/6ce9361a7e0e9c09c44514cf65fb577a4a2b64ec...main).
-
 ## Install
 
 You need an **Apple silicon Mac with macOS 26 or later**, the ChatGPT desktop app, and [access to Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows). The helper recognizes English control labels.
@@ -155,4 +153,4 @@ The personalized detector compares rolling [openWakeWord](https://github.com/dsc
 
 [Setup and removal](docs/guide.md) · [Tests and limitations](docs/testing.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
 
-Design and development of this edition by **Anay Pandit**. Original helper by **casperamy**. The bundled openWakeWord models are subject to [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), including noncommercial use restrictions. This project is independent of OpenAI.
+Design and development of this edition by **Anay Pandit**. The bundled openWakeWord models are subject to [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), including noncommercial use restrictions. This project is independent of OpenAI.
