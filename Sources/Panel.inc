@@ -43,7 +43,8 @@
 - (void)updatePanel {
     if (!_panel) return;
     BOOL paused=[prefs() boolForKey:@"Paused"];
-    BOOL active=_listener.lastBuffer && !_listener.error && !_voice.pending && !paused;
+    BOOL active=_listener.lastBuffer && !_listener.error && !_voice.pending && !paused &&
+                ![prefs() boolForKey:@"VoiceSetupPending"] && !_settingUp;
     [_summary showStatus:_status listening:active];
     _heySwitch.state=[prefs() boolForKey:@"RequireHey"] ? NSControlStateValueOn : NSControlStateValueOff;
     NSString *phrase=wake::phrase(prefs());

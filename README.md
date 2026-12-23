@@ -26,7 +26,7 @@ Leave ChatGPT open. If you close the Skydive window, Hey Skydive will try to reo
 
 1. [Download Hey Skydive](https://github.com/anaypandit/hey-skydive/releases/latest/download/Hey-Skydive.dmg) and double-click **Hey-Skydive.dmg**.
 2. Drag **Hey Skydive** onto **Applications**. Leave the installer window open.
-3. Open **Hey Skydive** from **Applications**. If you see the welcome screen, eject the installer and [enable listening](#enable-listening).
+3. Open **Hey Skydive** from **Applications**. If you see the welcome screen, eject the installer and [set up your voice](#voice-setup).
 
 ### If macOS blocks the app
 
@@ -42,41 +42,38 @@ Apple hasn’t notarized this release. If macOS says it can’t verify **Hey Sky
 
 When the welcome screen appears, you can eject the installer.
 
-### Enable listening
+## Voice Setup
+
+Click the blue **Set Up My Voice** button and allow **Microphone**. The first prompt appears automatically. You can do this with ChatGPT closed. If Skydive voice is already running, stop it first.
+
+<p align="center"><img src="docs/images/welcome.png" width="39%" alt="First launch with the blue Set Up My Voice button above Keep Paused"> <img src="docs/images/setup.png" width="48%" alt="The first prompt asks you to say Hey Skydive"></p>
+
+1. Say **“Hey Skydive”** three times, pausing about a second between tries.
+2. When the prompt changes, say it **once more** to test it.
+
+<p align="center"><img src="docs/images/training.png" width="45%" alt="Listening for the third example"> <img src="docs/images/verify.png" width="45%" alt="The fourth attempt checks your pronunciation"></p>
+
+### Start Skydive hands-free
 
 Open [Skydive in ChatGPT](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows). Start voice once, then stop it. Leave ChatGPT open with English controls.
 
-In Hey Skydive, choose **Enable Listening**. Look for the outlined cursor in the menu bar.
+Allow **Accessibility** when prompted so Hey Skydive can select **Start Voice**. If macOS offers a choice, limit control to Skydive. Click the outlined cursor in the menu bar. Once it shows **Listening**, say **“Hey Skydive”**.
 
-<p align="center"><img src="docs/images/welcome.png" width="510" alt="First launch with Keep Paused and Enable Listening buttons"></p>
+<p align="center"><img src="docs/images/ready.png" width="300" alt="Setup complete with instructions to open ChatGPT and allow Accessibility"></p>
 
-Allow **Microphone** so your Mac can listen for the phrase. **Accessibility** lets the app select **Start Voice** in Skydive. If macOS offers a choice, limit control to Skydive. Choose **Keep Paused** to set up later.
+<details>
+<summary>Can I skip setup or try again?</summary>
+
+**Keep Paused** leaves the mic off. To start later, click the menu bar cursor, then the **blue microphone** beside the power button.
+
+**Skip for Now** uses the built-in detector without saving a profile. You can always use the blue microphone to train later. Each Mac user can save one profile. **Set Up Again** replaces it only after a successful test. **Forget Voice** deletes it.
+
+</details>
 
 <details>
 <summary>Updating an existing copy?</summary>
 
 Quit Hey Skydive with the power button. Replace the copy in the folder you already use, either Applications or `~/Applications`. Open that copy again. Your settings and voice profile stay on your Mac. macOS may ask you to approve permissions again.
-
-</details>
-
-## Voice Setup
-
-With ChatGPT open and Skydive voice off, Voice Setup opens automatically once the mic and permissions are ready. Choose **Skip for Now** to use the app without training.
-
-1. Click **Start Setup** and speak from your usual spot.
-2. Say the phrase **three times**, pausing a second between tries.
-3. Say it **once more** to test it. Skydive stays off during setup.
-
-<p align="center"><img src="docs/images/training.png" width="48%" alt="Voice Setup waiting for the third example"> <img src="docs/images/verify.png" width="48%" alt="The fourth attempt checks your pronunciation"></p>
-
-Click the **blue microphone** beside the power button to open Voice Setup again.
-
-<details>
-<summary>What if I skip setup or want to try again?</summary>
-
-<p align="center"><img src="docs/images/setup.png" width="40%" alt="Start Setup or Skip for Now"> <img src="docs/images/ready.png" width="40%" alt="A successful test confirms that your wake phrase is ready"></p>
-
-Skipping dismisses the invitation. Each Mac user can save one voice profile. **Set Up Again** replaces it only after a successful test. **Forget Voice** deletes it.
 
 </details>
 
@@ -139,7 +136,7 @@ Click the cursor to open the panel. Click again or outside it to close. Right-cl
 
 ## Privacy
 
-Your Mac checks for the wake phrase locally. Hey Skydive doesn’t save recordings, transcribe conversations or upload audio. Voice Setup saves pronunciation patterns on your Mac. Detection pauses when you lock your Mac, put it to sleep or quit ChatGPT.
+Your Mac checks for the wake phrase locally. Hey Skydive doesn’t save recordings, transcribe conversations or upload audio. Voice Setup uses your mic even with ChatGPT closed and saves only pronunciation patterns on your Mac. After setup, wake detection runs only while ChatGPT is open and your Mac is awake and unlocked.
 
 Someone nearby or a recording can still trigger the phrase. With the built-in mic and speakers, Hey Skydive requests echo cancellation when available. Once voice starts, [ChatGPT handles the conversation](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows).
 

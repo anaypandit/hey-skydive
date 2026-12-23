@@ -52,12 +52,35 @@
     neural::Pattern sample(neural::width);
     for(int i=0;i<neural::width;++i)sample[i][i/3]=1;
     NSData *blob=neural::encodePattern(sample);
-    __block int prompts=0,frames=0;
-    __block BOOL accept=NO, retryPrefix=YES;
+    __block int prompts=0,frames=0,guides=0;
+    __block BOOL accept=NO, skip=NO, retryPrefix=YES;
     NSTimer *responses=[NSTimer timerWithTimeInterval:.16 repeats:YES block:^(NSTimer *timer){
         if(!NSApp.modalWindow)return;
+        auto button=[](NSString *title) -> NSButton * {
+            NSMutableArray<NSView *> *views=[NSMutableArray arrayWithObject:NSApp.modalWindow.contentView];
+            for(NSUInteger i=0;i<views.count;++i) {
+                NSView *view=views[i];
+                if([view isKindOfClass:NSButton.class] && [((NSButton *)view).title isEqual:title])
+                    return (NSButton *)view;
+                [views addObjectsFromArray:view.subviews];
+            }
+            return nil;
+        };
         if(self->_listener.onExample) {
+            assert(self->_settingUp && self->_recordingExamples);
+            assert(![prefs() boolForKey:@"VoiceSetupRequested"] && ![prefs() boolForKey:@"VoiceSetupPending"]);
+            [self refresh];
+            [self trigger:self->_listener detectedAt:now()];
+            assert(!attempts);
+            if(skip) {
+                ++guides;
+                NSButton *skipButton=button(@"Skip for Now");
+                assert(skipButton);
+                [skipButton performClick:nil];
+                return;
+            }
             if(retryPrefix) {
+                ++guides;
                 retryPrefix=NO;
                 self->_listener.onExample(NSData.data);
                 return;
@@ -66,8 +89,14 @@
             self->_listener.onExample(blob);
         } else {
             ++prompts;
-            assert(prompts<=8);
-            [NSApp stopModalWithCode:accept?NSAlertFirstButtonReturn:NSAlertSecondButtonReturn];
+            assert(prompts<=10);
+            NSButton *primary=button(@"Set Up My Voice") ?: button(@"Turn On Wake Phrase");
+            if(primary) {
+                assert([primary.cell isKindOfClass:SetupButtonCell.class] && NSApp.modalWindow.defaultButtonCell==primary.cell);
+                NSButton *choice=accept ? primary : button(@"Keep Paused");
+                assert(choice);
+                [choice performClick:nil];
+            } else [NSApp stopModalWithCode:accept?NSAlertFirstButtonReturn:NSAlertSecondButtonReturn];
         }
     }];
     [NSRunLoop.mainRunLoop addTimer:responses forMode:NSModalPanelRunLoopMode];
@@ -76,24 +105,44 @@
     [self reviewSetupShowingPanel:YES];
     [self refresh];drain();
     assert(prompts==1 && !_listener && [prefs() boolForKey:@"VoiceSetupPending"]);
-    [prefs() setBool:NO forKey:@"Paused"];
-    chat=false;[self refresh];chat=true;
-    micPermission=false;[self refresh];micPermission=true;
-    ax=false;[self refresh];ax=true;
+    assert(![prefs() boolForKey:@"VoiceSetupRequested"] && [prefs() boolForKey:@"Paused"]);
+    [self reviewSetupShowingPanel:YES];[self refresh];
+    assert(prompts==1 && !_listener);
+    accept=YES;skip=YES;micPermission=false;
+    [self pause:nil];
+    assert(prompts==2 && !_listener && [prefs() boolForKey:@"VoiceSetupRequested"]);
+    [self reviewSetupShowingPanel:YES];[self refresh];
+    assert(prompts==2 && !_listener);
+    micPermission=true;
     voiceState=MicState::active;[self refresh];voiceState=MicState::idle;
-    assert(prompts==1 && !_listener && [prefs() boolForKey:@"VoiceSetupPending"]);
+    assert(prompts==2 && !_listener && [prefs() boolForKey:@"VoiceSetupPending"]);
     [self refresh];drain();[self refresh];drain();
-    assert(prompts==2 && ![prefs() boolForKey:@"VoiceSetupPending"] && !frames);
+    assert(prompts==2 && guides==1 && ![prefs() boolForKey:@"VoiceSetupPending"] && !frames);
     [self reviewSetupShowingPanel:YES];[self refresh];drain();[self refresh];
-    assert(prompts==2 && !neural::readProfile(neural::profileURL()));
-    puts("PASS Keep Paused, delayed permissions, active voice, one invitation and no repeated invitation after skipping");
-    reset();accept=YES;
+    assert(prompts==2 && guides==1 && _listener && !neural::readProfile(neural::profileURL()));
+    puts("PASS Keep Paused, delayed permissions, active voice and skipping without repeat prompts");
+    reset();
+    [prefs() setBool:YES forKey:@"ReviewedSetup"];
+    [prefs() setBool:YES forKey:@"VoiceSetupPending"];
+    accept=NO;
+    [self reviewSetupShowingPanel:YES];[self refresh];drain();
+    assert(prompts==3 && !_listener && [prefs() boolForKey:@"Paused"] && guides==1);
+    puts("PASS upgrade from an old unfinished invitation requires an explicit choice");
+    accept=YES;
+    reset();skip=NO;chat=false;ax=false;micPermission=false;
     [self reviewSetupShowingPanel:YES];
-    assert(prompts==3 && [prefs() boolForKey:@"VoiceSetupPending"]);
+    [self refresh];drain();
+    assert(prompts==4 && !_listener && [prefs() boolForKey:@"VoiceSetupRequested"]);
+    micPermission=true;desktop=false;[self refresh];desktop=true;
+    voiceState=MicState::unknown;[self refresh];voiceState=MicState::idle;
+    assert(!_listener && !frames);
     [self refresh];drain();[self refresh];drain();[self refresh];
-    assert(prompts==5 && frames==4 && !_settingUp && !attempts);
+    // Only the welcome and completion alerts. No "Start Setup" in between.
+    assert(prompts==5 && guides==2 && frames==4 && !_settingUp && !attempts && !_listener);
     assert(neural::loadProfile(@"Hey Skydive").size()==3 && neural::loadProfile(@"Other").empty());
-    puts("PASS automatic setup, three examples, separate fourth check and normal listening");
+    chat=true;[self refresh];assert(!_listener);
+    ax=true;[self refresh];drain();[self refresh];assert(_listener);
+    puts("PASS one-click training with ChatGPT closed, four samples, then normal ChatGPT and Accessibility checks");
     reset();[self reviewSetupShowingPanel:YES];[self refresh];drain();[self refresh];
     assert(prompts==6 && ![prefs() boolForKey:@"VoiceSetupPending"]);
     accept=NO;

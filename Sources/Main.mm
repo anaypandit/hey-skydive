@@ -162,6 +162,23 @@ static void askForAccessibility() {
 - (void)cancelOperation:(id)sender { [self fadeOut]; }
 @end
 
+// Keep the primary action blue even when the user has a different macOS accent.
+@interface SetupButtonCell : NSButtonCell
+@end
+
+@implementation SetupButtonCell
+- (void)drawWithFrame:(NSRect)frame inView:(NSView *)view {
+    CGFloat radius=NSHeight(frame)*.5;
+    [(self.highlighted ? [NSColor colorWithSRGBRed:.0 green:.28 blue:.69 alpha:1] :
+                         [NSColor colorWithSRGBRed:.02 green:.39 blue:.87 alpha:1]) setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:frame xRadius:radius yRadius:radius] fill];
+    NSDictionary *style=@{NSForegroundColorAttributeName:NSColor.whiteColor,
+        NSFontAttributeName:[NSFont systemFontOfSize:13 weight:NSFontWeightSemibold]};
+    NSSize size=[self.title sizeWithAttributes:style];
+    [self.title drawAtPoint:NSMakePoint(NSMidX(frame)-size.width/2, NSMidY(frame)-size.height/2) withAttributes:style];
+}
+@end
+
 @interface App : NSObject <NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate>
 @end
 
@@ -178,7 +195,7 @@ static void askForAccessibility() {
     dispatch_queue_t _sessions;
     NSString *_status;
     VoiceControl *_voice;
-    BOOL _diagnostics, _testOnce, _settingUp, _listenOnly;
+    BOOL _diagnostics, _testOnce, _settingUp, _recordingExamples, _listenOnly;
     NSUInteger _detections, _requests, _confirmations;
     double _testDeadline;
     double _lastTrigger, _started;
@@ -240,25 +257,20 @@ static void askForAccessibility() {
 }
 
 - (void)reviewSetupShowingPanel:(BOOL)showPanel {
-    if (![prefs() boolForKey:@"ReviewedSetup"] && ![prefs() boolForKey:@"ConfiguredLogin"]) {
-        [prefs() setBool:YES forKey:@"Paused"];
-        NSAlert *setup = [NSAlert new];
-        setup.messageText = @"Enable the wake word for Skydive?";
-        setup.informativeText = @"While ChatGPT is open, this helper uses the microphone locally, even after you tell Skydive to stop listening. Anyone nearby can trigger it.\n\nAccessibility lets the helper select Start Voice in Skydive. Voice Setup will open when ChatGPT is open, Skydive voice is off and your microphone is ready. You can also use the blue mic beside the power icon in the menu bar panel.";
-        [setup addButtonWithTitle:@"Enable Listening"];
-        [setup addButtonWithTitle:@"Keep Paused"];
-        [NSApp activate];
-        BOOL enable = [setup runModal] == NSAlertFirstButtonReturn;
-        // Persist this across permission prompts, delayed enablement and relaunches.
-        if (!neural::readProfile(neural::profileURL()))
-            [prefs() setBool:YES forKey:@"VoiceSetupPending"];
-        [prefs() setBool:!enable forKey:@"Paused"];
-        [prefs() setBool:YES forKey:@"ReviewedSetup"];
-        if (enable && !showPanel)
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{
-                if (!self->_panel.visible && !self->_settingUp && [prefs() boolForKey:@"VoiceSetupPending"]) [self togglePanel:nil];
-            });
-    }
+    BOOL first = ![prefs() boolForKey:@"ReviewedSetup"] && ![prefs() boolForKey:@"ConfiguredLogin"];
+    // Older builds marked the invitation pending before asking to train.
+    BOOL deferred = [prefs() boolForKey:@"VoiceSetupPending"] && ![prefs() boolForKey:@"Paused"];
+    if (!first && !deferred) return;
+    BOOL saved = neural::readProfile(neural::profileURL()) != nil;
+    if (saved) [self clearSetupRequest];
+    if (!first && (saved || [prefs() boolForKey:@"VoiceSetupRequested"])) return;
+    [prefs() setBool:YES forKey:@"Paused"];
+    [self showSetupWelcome:saved];
+    [prefs() setBool:YES forKey:@"ReviewedSetup"];
+    if (!showPanel)
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{
+            if (!self->_panel.visible && !self->_settingUp && [prefs() boolForKey:@"VoiceSetupRequested"]) [self togglePanel:nil];
+        });
 }
 
 - (void)change:(NSNotification *)note {
@@ -300,9 +312,12 @@ static void askForAccessibility() {
 - (void)refresh {
     [_voicePoll invalidate];
     _voicePoll = nil;
+    if (_settingUp && !_recordingExamples && !_listener) return;
     if ([prefs() boolForKey:@"Paused"]) return [self idle:@"Paused"];
     if (_locked || _asleep || _inactive || !unlockedConsole()) return [self idle:@"Waiting for unlock"];
-    if (!chatOpen()) return [self idle:@"Waiting for ChatGPT"];
+    // Only explicit voice training can use the mic without ChatGPT or Accessibility.
+    BOOL training = _recordingExamples || [prefs() boolForKey:@"VoiceSetupRequested"];
+    if (!training && !chatOpen()) return [self idle:@"Waiting for ChatGPT"];
     AVAuthorizationStatus mic = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
     if (mic != AVAuthorizationStatusAuthorized) {
         [self idle:@"Allow Microphone access"];
@@ -314,7 +329,8 @@ static void askForAccessibility() {
         }
         return;
     }
-    if (!AXIsProcessTrusted()) {
+    BOOL trusted = AXIsProcessTrusted();
+    if (!training && !trusted) {
         [self idle:@"Allow Accessibility access"];
         if (!_askedAccessibility) {
             _askedAccessibility = YES;
@@ -323,7 +339,7 @@ static void askForAccessibility() {
         return;
     }
     if (_voice.pending) return [self show:@"Checking Skydive voice…" listening:NO];
-    MicState state = [_voice readState];
+    MicState state = trusted ? [_voice readState] : skydiveMic();
     if (_diagnostics && ![_voice.diagnostic isEqualToString:[prefs() stringForKey:@"VoiceCheck"]])
         [prefs() setObject:_voice.diagnostic forKey:@"VoiceCheck"];
     switch (state) {
@@ -334,7 +350,7 @@ static void askForAccessibility() {
             _voicePoll = [NSTimer scheduledTimerWithTimeInterval:.3 repeats:NO block:^(NSTimer *timer) {
                 [app refresh];
             }];
-            return [self idle:@"Skydive is listening • Wake word paused"];
+            return [self idle:training ? @"Stop Skydive voice" : @"Skydive is listening • Wake word paused"];
         }
         case MicState::unknown: return [self idle:@"Checking Skydive microphone…"];
         case MicState::idle: break;
@@ -375,14 +391,15 @@ static void askForAccessibility() {
         [prefs() setBool:_listener.hasProfile forKey:@"Personalized"];
     if (_listenOnly && _listener.nearCount!=[prefs() integerForKey:@"NearCount"])
         [prefs() setInteger:_listener.nearCount forKey:@"NearCount"];
-    if ([prefs() boolForKey:@"VoiceSetupPending"] && !_settingUp && !NSApp.modalWindow &&
-        ![NSRunLoop.currentRunLoop.currentMode isEqual:NSEventTrackingRunLoopMode] &&
-        now()-_listener.lastBuffer<1 && _listener.device.connected) {
-        if (!neural::readProfile(neural::profileURL())) {
-            [self voiceSetup:nil];
+    if (training) {
+        if (!_settingUp && !NSApp.modalWindow && ![NSRunLoop.currentRunLoop.currentMode isEqual:NSEventTrackingRunLoopMode] &&
+            now()-_listener.lastBuffer<1 && _listener.device.connected) {
+            [self clearSetupRequest];
+            if (!neural::readProfile(neural::profileURL())) [self startExamples:wake::phrase(prefs()) firstRun:YES];
+            else [self refresh];
             return;
         }
-        [prefs() removeObjectForKey:@"VoiceSetupPending"];
+        return [self show:@"Voice Setup" listening:NO];
     }
     if (_testOnce) {
         _testOnce = NO;
@@ -394,7 +411,8 @@ static void askForAccessibility() {
 }
 
 - (void)trigger:(Listener *)source detectedAt:(double)timestamp {
-    if (_settingUp || [prefs() boolForKey:@"VoiceSetupPending"] || !source || source != _listener || _asleep || _locked || _inactive || [prefs() boolForKey:@"Paused"]) return;
+    if (_settingUp || [prefs() boolForKey:@"VoiceSetupPending"] || [prefs() boolForKey:@"VoiceSetupRequested"] ||
+        !source || source != _listener || _asleep || _locked || _inactive || [prefs() boolForKey:@"Paused"]) return;
     if (source.echoCancellationActive && !speakerRoute(source.device)) return;
     if (_voice.pending || (_lastTrigger && now() - _lastTrigger < (_listenOnly?1.0:2.0))) return;
     if (_diagnostics) [prefs() setInteger:++_detections forKey:@"DetectedCount"];
@@ -498,6 +516,8 @@ static void askForAccessibility() {
 
 - (void)pause:(id)sender {
     [prefs() setBool:![prefs() boolForKey:@"Paused"] forKey:@"Paused"];
+    if ([prefs() boolForKey:@"Paused"]) [prefs() removeObjectForKey:@"VoiceSetupRequested"];
+    else [self reviewSetupShowingPanel:YES];
     [self refresh];
 }
 

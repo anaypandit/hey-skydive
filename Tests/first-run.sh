@@ -18,6 +18,7 @@ s=s[:s.index('static NSUserDefaults *prefs')]+'#include "MockDevices.inc"\n'+s[s
 s=s[:s.index("static void askForAccessibility")] + s[s.index('#include "ListeningBadge.inc"'):]
 s=s.replace('[AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeAudio]','(id)systemMic').replace('AXIsProcessTrusted()', 'ax').replace('[AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]','(micPermission ? AVAuthorizationStatusAuthorized : AVAuthorizationStatusDenied)')
 s=s.replace('#import "SpeakerInput.h"','static bool onSpeakers=false; static BOOL speakerRoute(AVCaptureDevice *d){return onSpeakers;}')
+s=s.replace('skydiveMic()', 'voiceState')
 s=s.replace('#include "Panel.inc"', '#include "Panel.inc"\n#include "FirstRunTests.inc"')
 s=s[:s.index('int main()')]+ 'int main(){ @autoreleasepool {return [[App new] testSetup];} }'
 open(stage+"/test-setup.mm","w").write(s)

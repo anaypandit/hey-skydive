@@ -1,54 +1,93 @@
-// A temporary modal flow keeps enrollment separate from normal voice commands.
-// The existing listener still follows permission, lock and device changes.
+// Pending includes "Keep Paused" and older installations. Only the blue
+// button requests training, which can resume after a macOS permission prompt.
+- (void)clearSetupRequest {
+    [prefs() removeObjectForKey:@"VoiceSetupPending"];
+    [prefs() removeObjectForKey:@"VoiceSetupRequested"];
+}
+
+- (void)showSetupWelcome:(BOOL)saved {
+    if (_settingUp) return;
+    _settingUp=YES;
+    [_panel close];
+    NSAlert *setup=[NSAlert new];
+    NSString *phrase=wake::phrase(prefs());
+    BOOL paused=[prefs() boolForKey:@"Paused"];
+    setup.messageText=saved ? @"Turn on your wake phrase?" : @"Set up your voice";
+    NSString *purpose=[NSString stringWithFormat:@"Say “%@” to start Skydive voice hands-free.",phrase];
+    NSString *steps=saved ? @"Your saved voice profile will stay on this Mac." :
+        @"Allow the mic, then follow the prompts. Your Mac saves sound patterns, never recordings.";
+    setup.informativeText=[NSString stringWithFormat:@"%@\n\n%@\n\nThis Mac listens for the phrase while ChatGPT is open. Anyone nearby can trigger it.",purpose,steps];
+    NSButton *primary=[setup addButtonWithTitle:saved ? @"Turn On Wake Phrase" : @"Set Up My Voice"];
+    NSButtonCell *cell=[[SetupButtonCell alloc] initTextCell:primary.title];
+    cell.action=primary.action;
+    cell.target=primary.target;
+    cell.tag=primary.tag;
+    cell.bezelStyle=primary.bezelStyle;
+    cell.controlSize=primary.controlSize;
+    primary.cell=cell;
+    primary.keyEquivalent=@"\r";
+    [setup addButtonWithTitle:paused ? @"Keep Paused" : @"Cancel"].keyEquivalent=@"\e";
+    [NSApp activate];
+    BOOL start=[setup runModal]==NSAlertFirstButtonReturn;
+    if (!saved && (start || paused)) [prefs() setBool:YES forKey:@"VoiceSetupPending"];
+    if (start) {
+        if (!saved) [prefs() setBool:YES forKey:@"VoiceSetupRequested"];
+        [prefs() setBool:NO forKey:@"Paused"];
+    }
+    _settingUp=NO;
+}
+
 - (void)voiceSetup:(id)sender {
     if (_settingUp) return;
-    _settingUp = YES;
-    BOOL firstRun=[prefs() boolForKey:@"VoiceSetupPending"];
-    if (firstRun && (!_listener.lastBuffer || _listener.error || now()-_listener.lastBuffer>=1 ||
-                     !_listener.device.connected || _voice.pending || [prefs() boolForKey:@"Paused"])) {
-        [_panel close];
-        NSAlert *waiting=[NSAlert new];
-        waiting.messageText=@"Voice Setup";
-        waiting.informativeText=@"Open ChatGPT, stop Skydive voice and enable listening. Voice Setup will open automatically once your microphone is ready.";
-        [waiting runModal];
-        _settingUp=NO;
+    NSString *saved=neural::readProfile(neural::profileURL())[@"phrase"];
+    if (!saved.length) {
+        if (![prefs() boolForKey:@"VoiceSetupRequested"]) {
+            [self showSetupWelcome:NO];
+        } else if ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]==AVAuthorizationStatusDenied) {
+            NSMenuItem *microphone=[NSMenuItem new];
+            microphone.representedObject=@"Microphone";
+            [self privacy:microphone];
+        }
+        [self refresh];
         return;
     }
-    // Consume the invitation before starting a modal loop. A deliberate skip
-    // or cancellation must never prompt again on a timer or at login.
-    [prefs() removeObjectForKey:@"VoiceSetupPending"];
+    _settingUp=YES;
     [_panel close];
     [NSApp activate];
     NSString *phrase=wake::phrase(prefs());
-    NSString *saved=neural::readProfile(neural::profileURL())[@"phrase"];
     NSAlert *intro=[NSAlert new];
     intro.messageText=@"Voice Setup";
-    NSString *explanation=[NSString stringWithFormat:
-        @"Say “%@” three times, then once more to test it. Pause between attempts. This Mac keeps a small sound pattern for the phrase. It never saves the recordings.",phrase];
-    if (saved.length) explanation=[explanation stringByAppendingFormat:
-        @"\n\nCurrent profile for “%@”. A new profile replaces it only after a successful test.",saved];
-    if (firstRun && !saved.length) {
-        explanation=[NSString stringWithFormat:@"Teach this Mac how you say “%@” using %@.\n\nSay it three times, then once more to check. Only the pronunciation patterns are saved on this Mac. You can return to Voice Setup with the blue mic beside the power icon.",phrase,_listener.device.localizedName ?: @"your microphone"];
-    }
-    intro.informativeText=explanation;
-    [intro addButtonWithTitle:saved.length?@"Set Up Again":@"Start Setup"];
-    [intro addButtonWithTitle:firstRun && !saved.length ? @"Skip for Now" : @"Cancel"];
-    if (saved.length) [intro addButtonWithTitle:@"Forget Voice"];
+    intro.informativeText=[NSString stringWithFormat:
+        @"Say “%@” three times, then once more to test it. Pause between attempts. This Mac keeps a small sound pattern for the phrase. It never saves the recordings.\n\nCurrent profile for “%@”. A new profile replaces it only after a successful test.",phrase,saved];
+    [intro addButtonWithTitle:@"Set Up Again"];
+    [intro addButtonWithTitle:@"Cancel"];
+    [intro addButtonWithTitle:@"Forget Voice"];
     NSModalResponse response=[intro runModal];
     if(response==NSAlertThirdButtonReturn) {
         NSError *error=nil;
         if(![NSFileManager.defaultManager removeItemAtURL:neural::profileURL() error:&error])
             [NSApp presentError:error];
     } else if(response==NSAlertFirstButtonReturn) {
-        [self recordExamples:phrase];
+        [self startExamples:phrase firstRun:NO];
+        return;
     }
+    _settingUp=NO;
+    [self stop];
+    [self refresh];
+}
+
+- (void)startExamples:(NSString *)phrase firstRun:(BOOL)firstRun {
+    _settingUp=YES;
+    [_panel close];
+    [NSApp activate];
+    [self recordExamples:phrase firstRun:firstRun];
     _settingUp=NO;
     // Drop any trailing audio from setup before enabling normal wakes again.
     [self stop];
     [self refresh];
 }
 
-- (void)recordExamples:(NSString *)phrase {
+- (void)recordExamples:(NSString *)phrase firstRun:(BOOL)firstRun {
     Listener *source=_listener;
     if(!source.lastBuffer || source.error || _voice.pending || [prefs() boolForKey:@"Paused"]) {
         NSAlert *alert=[NSAlert new];
@@ -60,7 +99,7 @@
     NSAlert *guide=[NSAlert new];
     guide.messageText=[NSString stringWithFormat:@"Say “%@”",phrase];
     guide.informativeText=@"Speak naturally. Pause for a second after each try. Skydive will stay off during setup.";
-    [guide addButtonWithTitle:@"Cancel"];
+    [guide addButtonWithTitle:firstRun ? @"Skip for Now" : @"Cancel"].keyEquivalent=@"\e";
     NSView *progress=[[NSView alloc] initWithFrame:NSMakeRect(0,0,300,50)];
     NSTextField *label=[NSTextField labelWithString:@"Listening for example 1 of 3"];
     label.frame=NSMakeRect(0,25,300,22);
@@ -117,14 +156,21 @@
         }
     }];
     [NSRunLoop.mainRunLoop addTimer:guard forMode:NSModalPanelRunLoopMode];
+    _recordingExamples=YES;
     [guide runModal];
+    _recordingExamples=NO;
     [guard invalidate];
     source.onExample=nil;
+    [self stop];
     if(!verified && !failure) return;
     if(verified && !neural::saveProfile(neural::profileURL(),phrase,neural::decodeProfile(examples)))
         failure=@"Couldn’t save the profile on this Mac.";
     NSAlert *done=[NSAlert new];
     done.messageText=failure?@"Setup incomplete":@"Your wake phrase is ready";
     done.informativeText=failure ?: [NSString stringWithFormat:@"“%@” matched your test. You can retrain or forget this profile from Voice Setup.",phrase];
+    if (verified && !failure && firstRun) {
+        done.informativeText=[NSString stringWithFormat:
+            @"Open ChatGPT and allow Accessibility when asked so Hey Skydive can select Start Voice. When the menu shows Listening, say “%@”.",phrase];
+    }
     [done runModal];
 }

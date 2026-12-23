@@ -1,4 +1,4 @@
-Hey Skydive 1.5.5 for Apple silicon Macs
+Hey Skydive 1.5.6 for Apple silicon Macs
 
 This independent menu bar app starts voice in ChatGPT’s Skydive. It needs an
 Apple silicon Mac with macOS 26 or later, the ChatGPT desktop app, and a ChatGPT
@@ -7,15 +7,15 @@ This build is locally signed and has not been notarized by Apple.
 
 Get started
 
-1. Move Hey Skydive.app into Applications. Open ChatGPT and start Skydive once.
-   Make sure you can start and stop voice in Skydive. Leave ChatGPT open.
-2. Open Hey Skydive. Choose Enable Listening. macOS may ask for Microphone
-   and Accessibility or app control. If a choice is offered, limit control
-   to Skydive. Leave listening off if you don't want an always-on microphone.
-3. Voice Setup opens automatically when ChatGPT is open, Skydive voice
-   is off, and the mic and permissions are ready. Choose Start Setup.
-   Say the phrase three times with a second between tries, then once more
-   to check. Skip for Now keeps the generic detector and stops reminders.
+1. Move Hey Skydive.app into Applications and open it. Click the blue
+   Set Up My Voice button and allow Microphone. If Skydive voice is on,
+   stop it first. ChatGPT can be closed during setup.
+2. Follow the automatic prompts. Say “Hey Skydive” three times with a second
+   between tries, then once more to test it. Skip for Now uses the generic
+   detector. Keep Paused on the welcome screen leaves the microphone off.
+3. Open ChatGPT and allow Accessibility when prompted so Hey Skydive can
+   select Start Voice. Limit control to Skydive if offered. Start and stop
+   voice in Skydive once. Leave ChatGPT open for hands-free starts.
 4. Click the cursor in the menu bar. Choose a wake word, then use the
    Require “Hey” switch to choose “Skydive” or “Hey Skydive”. The preview
    shows exactly what to say. For a custom word,

@@ -4,7 +4,7 @@ The table below records earlier generic detector checks on a single Apple silico
 
 ## First launch
 
-After building, run `./Tests/first-run.sh` in an interactive macOS session. The test uses simulated devices, isolated preferences, a temporary profile directory and synthetic features. It exercises delayed permissions, Keep Paused, skipping setup, automatic enrollment, the fourth check and cancellation with an existing profile. It does not use the microphone or start Skydive.
+After building, run `./Tests/first-run.sh` in an interactive macOS session. The test uses simulated devices, isolated preferences, a temporary profile directory and synthetic features. It clicks the welcome buttons and checks that the blue primary action leads directly to the speaking prompts with ChatGPT closed and Accessibility off. It covers delayed microphone access, deferred setup, upgrading an unfinished invitation, skipping, the fourth check and cancellation with an existing profile. It also checks that regular wake detection still waits for ChatGPT and Accessibility. It does not use the microphone or start Skydive.
 
 ## Require “Hey”
 
