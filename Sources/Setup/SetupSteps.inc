@@ -96,7 +96,7 @@
         _stepAction.action=@selector(stepPrivacy:);
     } else if (control) {
         _stepTitle.stringValue=[prefs() boolForKey:@"VoiceSetupRequested"] ? @"2 of 3  ·  Allow access to Skydive" : @"Allow access to Skydive";
-        _stepHelp.stringValue=@"Hey Skydive needs permission to click Start Voice. A guide will open beside Settings.";
+        _stepHelp.stringValue=@"Follow the guide beside Settings to let Hey Skydive click Start Voice.";
         _stepAction.title=@"Open Settings";
         _stepAction.action=@selector(stepPrivacy:);
     } else {

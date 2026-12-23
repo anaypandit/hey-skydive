@@ -123,12 +123,16 @@
     __block BOOL verified=NO;
     __block NSString *failure=nil;
     __weak Listener *weakSource=source;
+    // Leave time for the user to finish the Settings confirmation. Each
+    // example gets a fresh interval without letting background noise extend it.
+    __block double end=now()+120;
     source.onExample=^(NSData *sample) {
         if(verified || failure || weakSource!=self->_listener || !weakSource || NSApp.modalWindow!=guide.window) return;
         if(!sample.length) {
             label.stringValue=@"Try again, starting with “Hey”";
             return;
         }
+        end=now()+60;
         if(examples.count<3) {
             [examples addObject:sample];
             bar.doubleValue=examples.count;
@@ -155,7 +159,6 @@
             [NSApp stopModal];
         } else label.stringValue=@"Try the test phrase again";
     };
-    double end=now()+45;
     NSTimer *guard=[NSTimer timerWithTimeInterval:.25 repeats:YES block:^(NSTimer *timer) {
         if (verified || failure || NSApp.modalWindow!=guide.window) return;
         if (source!=self->_listener || source.error || !source.device.connected ||

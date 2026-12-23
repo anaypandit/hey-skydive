@@ -189,7 +189,7 @@ static NSString *describe(VoiceTarget *target) {
             if (_request.submitted) return [self finish:@"Voice activation unconfirmed"];
             return [self finish:@"No available Start Voice control"];
         case WakeStep::reveal: {
-            NSURL *url = app.bundleURL ?: [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:skydiveBundleID];
+            NSURL *url = app.bundleURL ?: skydiveAppURL();
             if (!url || ![[NSBundle bundleWithURL:url].bundleIdentifier isEqual:skydiveBundleID])
                 return [self finish:@"Open Skydive in ChatGPT once"];
             _request.revealed = true;

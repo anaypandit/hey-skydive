@@ -1,81 +1,91 @@
-// A real file drag from a separate window. The whole tile is a single hit
-// target, including the icon, label and arrow, even when Settings is active.
+#import "Skydive/SkydiveApplication.h"
+
+// The first list takes the helper. On Macs with per-app access the second
+// picker instead needs the *target*, even when its parent folder is hidden.
 @interface SetupIcon : NSView <NSDraggingSource>
-@property(nonatomic,strong) NSImageView *icon, *arrow;
+@property(nonatomic,strong) NSImageView *icon;
+@property(nonatomic,strong) NSTextField *name, *caption;
 @property(nonatomic,weak) NSTextField *hint;
-@property(nonatomic) BOOL dragging, pointsLeft;
+@property(nonatomic,copy) NSURL *fileURL;
+@property(nonatomic) BOOL dragging, scoped;
 - (NSDraggingItem *)appItemAt:(NSPoint)point;
+- (void)finishDrop:(NSDragOperation)operation;
 @end
 
 @implementation SetupIcon
 - (instancetype)initWithFrame:(NSRect)frame {
     if ((self=[super initWithFrame:frame])) {
-        _icon=[[NSImageView alloc] initWithFrame:NSMakeRect((NSWidth(frame)-72)/2,27,72,72)];
-        _icon.image=NSApp.applicationIconImage;
+        _icon=[[NSImageView alloc] initWithFrame:NSMakeRect(10,8,48,48)];
         _icon.imageScaling=NSImageScaleProportionallyUpOrDown;
         [self addSubview:_icon];
-        NSTextField *name=[NSTextField labelWithString:@"Hey Skydive"];
-        name.frame=NSMakeRect(0,9,NSWidth(frame),18);
-        name.font=[NSFont systemFontOfSize:13 weight:NSFontWeightSemibold];
-        name.alignment=NSTextAlignmentCenter;
-        [self addSubview:name];
-        _arrow=[NSImageView new];
-        _arrow.contentTintColor=NSColor.systemBlueColor;
-        [self addSubview:_arrow];
-        self.pointsLeft=YES;
+        _name=[NSTextField labelWithString:@""];
+        _name.frame=NSMakeRect(66,33,NSWidth(frame)-76,18);
+        _name.font=[NSFont systemFontOfSize:14 weight:NSFontWeightSemibold];
+        [self addSubview:_name];
+        _caption=[NSTextField labelWithString:@""];
+        _caption.frame=NSMakeRect(66,13,NSWidth(frame)-76,17);
+        _caption.font=[NSFont systemFontOfSize:12];
+        _caption.textColor=NSColor.secondaryLabelColor;
+        [self addSubview:_caption];
         [self setAccessibilityElement:YES];
         [self setAccessibilityRole:NSAccessibilityImageRole];
-        [self setAccessibilityLabel:@"Drag Hey Skydive to Settings, or use the Add button in Settings."];
     }
     return self;
 }
-- (void)setPointsLeft:(BOOL)left {
-    _pointsLeft=left;
-    _arrow.frame=NSMakeRect(left?18:NSWidth(self.bounds)-52,46,34,28);
-    _arrow.image=[[NSImage imageWithSystemSymbolName:left?@"arrow.left":@"arrow.right" accessibilityDescription:nil]
-        imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:21 weight:NSFontWeightSemibold]];
+- (void)setFileURL:(NSURL *)url {
+    _fileURL=[url copy];
+    _icon.image=url ? [NSWorkspace.sharedWorkspace iconForFile:url.path] :
+        [NSImage imageWithSystemSymbolName:@"app.dashed" accessibilityDescription:nil];
+    _name.stringValue=_scoped ? @"Skydive.app" : @"Hey Skydive.app";
+    _caption.stringValue=url ? @"Drag into the file picker" : @"Open Skydive in ChatGPT first";
+    [self setAccessibilityLabel:[NSString stringWithFormat:@"%@. %@",_name.stringValue,_caption.stringValue]];
+    [self.window invalidateCursorRectsForView:self];
+    self.needsDisplay=YES;
 }
 - (void)drawRect:(NSRect)dirty {
-    NSBezierPath *path=[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds,1,1) xRadius:17 yRadius:17];
-    [[NSColor.systemBlueColor colorWithAlphaComponent:.09] setFill];
+    NSBezierPath *path=[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds,1,1) xRadius:13 yRadius:13];
+    NSColor *color=_fileURL ? NSColor.controlAccentColor : NSColor.secondaryLabelColor;
+    [[color colorWithAlphaComponent:.08] setFill];
     [path fill];
     CGFloat dash[]={5,4};
     [path setLineDash:dash count:2 phase:0];
-    [[NSColor.systemBlueColor colorWithAlphaComponent:.65] setStroke];
+    [[color colorWithAlphaComponent:.6] setStroke];
     [path stroke];
 }
 - (NSView *)hitTest:(NSPoint)point { return [super hitTest:point] ? self : nil; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 - (BOOL)mouseDownCanMoveWindow { return NO; }
-- (void)resetCursorRects { [self addCursorRect:self.bounds cursor:NSCursor.openHandCursor]; }
+- (void)resetCursorRects { if (_fileURL) [self addCursorRect:self.bounds cursor:NSCursor.openHandCursor]; }
 - (NSDraggingItem *)appItemAt:(NSPoint)point {
-    NSURL *url=NSBundle.mainBundle.bundleURL;
-    NSPasteboardItem *file=[NSPasteboardItem new];
-    [file setString:url.absoluteString forType:NSPasteboardTypeFileURL];
-    [file setString:url.absoluteString forType:NSPasteboardTypeURL];
-    NSDraggingItem *item=[[NSDraggingItem alloc] initWithPasteboardWriter:file];
-    [item setDraggingFrame:NSMakeRect(point.x-32,point.y-32,64,64) contents:_icon.image];
+    if (!_fileURL) return nil;
+    NSDraggingItem *item=[[NSDraggingItem alloc] initWithPasteboardWriter:_fileURL];
+    [item setDraggingFrame:NSMakeRect(point.x-24,point.y-24,48,48) contents:_icon.image];
     return item;
 }
 - (void)mouseDown:(NSEvent *)event {
-    if (_dragging) return;
+    NSPoint p=event.locationInWindow;
+    if (_dragging || !_fileURL) return;
+    NSDraggingItem *file=[self appItemAt:[self convertPoint:p fromView:nil]];
     _dragging=YES;
-    NSPoint point=[self convertPoint:event.locationInWindow fromView:nil];
-    NSDraggingSession *session=[self beginDraggingSessionWithItems:@[[self appItemAt:point]] event:event source:self];
+    NSDraggingSession *session=[self beginDraggingSessionWithItems:@[file] event:event source:self];
     session.animatesToStartingPositionsOnCancelOrFail=YES;
 }
 - (NSDragOperation)draggingSession:(NSDraggingSession *)session sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
-    return context==NSDraggingContextOutsideApplication ?
-        NSDragOperationCopy | NSDragOperationLink | NSDragOperationGeneric : NSDragOperationNone;
+    // The open panel navigates to the file with a generic operation. A copy
+    // or move into a Finder window would duplicate or relocate the app.
+    return context==NSDraggingContextOutsideApplication ? NSDragOperationGeneric : NSDragOperationNone;
 }
 - (void)draggingSession:(NSDraggingSession *)session endedAtPoint:(NSPoint)point operation:(NSDragOperation)operation {
     [self finishDrop:operation];
 }
 - (void)finishDrop:(NSDragOperation)operation {
     _dragging=NO;
-    if (operation==NSDragOperationNone)
-        _hint.stringValue=@"Click + in Settings and select Hey Skydive. If missing, use Choose App… to add it from Applications.";
-    else _hint.stringValue=@"Turn on Hey Skydive in Settings. If asked which app it can control, choose Skydive only.";
+    // A successful file transfer does not imply a successful permission grant.
+    if (operation!=NSDragOperationGeneric)
+        _hint.stringValue=@"Drop inside the file picker or use Copy Path.";
+    else _hint.stringValue=_scoped ?
+        @"Click Add if selected. Otherwise use Copy Path." :
+        @"Click Open if selected. Otherwise use Copy Path.";
 }
 @end
 
@@ -99,11 +109,19 @@ static NSRect settingsFrame() {
 
 @interface AccessGuide : NSPanel
 @property(nonatomic,strong) SetupIcon *tile;
+@property(nonatomic,strong) NSButton *pathButton;
+- (instancetype)initWithScopedAccess:(BOOL)scoped;
+- (void)refreshTarget;
 - (void)placeBeside:(NSRect)settings;
 @end
+
 @implementation AccessGuide
 - (instancetype)init {
-    self=[super initWithContentRect:NSMakeRect(0,0,268,286)
+    if (@available(macOS 27.3,*)) return [self initWithScopedAccess:YES];
+    return [self initWithScopedAccess:NO];
+}
+- (instancetype)initWithScopedAccess:(BOOL)scoped {
+    self=[super initWithContentRect:NSMakeRect(0,0,342,418)
         styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskNonactivatingPanel
         backing:NSBackingStoreBuffered defer:NO];
     if (!self) return nil;
@@ -113,23 +131,63 @@ static NSRect settingsFrame() {
     self.level=NSFloatingWindowLevel;
     self.movableByWindowBackground=NO;
     self.collectionBehavior=NSWindowCollectionBehaviorMoveToActiveSpace|NSWindowCollectionBehaviorFullScreenAuxiliary;
-    auto label=^(NSString *text,CGFloat y,CGFloat height,CGFloat size,NSFontWeight weight) {
+    auto label=^(NSString *text,NSRect rect,CGFloat size,NSFontWeight weight) {
         NSTextField *view=[NSTextField wrappingLabelWithString:text];
-        view.frame=NSMakeRect(16,y,236,height);
-        view.alignment=NSTextAlignmentCenter;
+        view.frame=rect;
         view.font=[NSFont systemFontOfSize:size weight:weight];
         [self.contentView addSubview:view];
         return view;
     };
-    label(@"Allow access",248,24,18,NSFontWeightSemibold);
-    label(@"Drag the app into the list in Settings, then turn it on.",204,40,13,NSFontWeightRegular);
-    _tile=[[SetupIcon alloc] initWithFrame:NSMakeRect(18,93,232,106)];
+    auto step=^(NSInteger number,CGFloat y,NSString *title,NSString *detail) {
+        NSImageView *mark=[[NSImageView alloc] initWithFrame:NSMakeRect(17,y-2,21,21)];
+        mark.image=[[NSImage imageWithSystemSymbolName:[NSString stringWithFormat:@"%ld.circle.fill",(long)number]
+            accessibilityDescription:nil] imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:16 weight:NSFontWeightMedium]];
+        mark.contentTintColor=NSColor.controlAccentColor;
+        [self.contentView addSubview:mark];
+        label(title,NSMakeRect(45,y,282,18),14,NSFontWeightSemibold);
+        label(detail,NSMakeRect(45,y-51,280,48),12.5,NSFontWeightRegular);
+    };
+    label(@"Allow access to Skydive",NSMakeRect(18,378,306,26),19,NSFontWeightSemibold);
+    step(1,347,scoped ? @"Add Hey Skydive" : @"Find Hey Skydive",
+        scoped ? @"Click + below the list, pick Hey Skydive, then click Choose Apps. Already listed? Click its info button." :
+        @"In Accessibility, turn on Hey Skydive if it’s listed. Otherwise click + to open the file picker.");
+    step(2,267,scoped ? @"Choose Skydive only" : @"Add the app",
+        scoped ? @"Click + again. Drag Skydive into the file picker, then click Add and confirm." :
+        @"Drag the file below into the file picker and click Open.");
+    _tile=[[SetupIcon alloc] initWithFrame:NSMakeRect(45,157,278,64)];
+    _tile.scoped=scoped;
+    _tile.fileURL=scoped ? skydiveAppURL() : NSBundle.mainBundle.bundleURL;
     [self.contentView addSubview:_tile];
-    NSString *hint=@"Or click + in Settings and add Hey Skydive from Applications.";
-    if (@available(macOS 27.3,*))
-        hint=@"Or click + and pick Hey Skydive under Recently Requested. If asked, choose only Skydive.";
-    _tile.hint=label(hint,9,72,12,NSFontWeightRegular);
+    _tile.hint=label(@"",NSMakeRect(45,103,278,49),12,NSFontWeightRegular);
+    _tile.hint.textColor=NSColor.secondaryLabelColor;
+    _pathButton=[NSButton buttonWithTitle:@"Copy Path" target:self action:@selector(copyPath:)];
+    _pathButton.frame=NSMakeRect(41,118,103,30);
+    _pathButton.bezelStyle=NSBezelStyleRounded;
+    _pathButton.toolTip=@"Copy the file location to use Go to Folder in the picker";
+    [self.contentView addSubview:_pathButton];
+    step(3,78,scoped ? @"Allow hands-free control" : @"Turn on Hey Skydive",
+        scoped ? @"For Skydive, change Ask First to Always. Confirm again and click Done." :
+        @"Confirm on your Mac. Setup continues when access is on.");
+    [self resetHint];
     return self;
+}
+- (void)resetHint {
+    _pathButton.enabled=_tile.fileURL!=nil;
+    _tile.hint.frame=NSMakeRect(151,108,174,40);
+    _tile.hint.stringValue=_tile.fileURL ? @"Prefer the keyboard? Copy the path." : @"Waiting for Skydive…";
+}
+- (void)refreshTarget {
+    if (!_tile.scoped || _tile.dragging || _tile.fileURL) return;
+    NSURL *url=skydiveAppURL();
+    if (url) { _tile.fileURL=url; [self resetHint]; }
+}
+- (void)copyPath:(id)sender {
+    if (!_tile.fileURL) return;
+    NSPasteboard *board=NSPasteboard.generalPasteboard;
+    [board clearContents];
+    if ([board setString:_tile.fileURL.path forType:NSPasteboardTypeString]) {
+        _tile.hint.stringValue=@"In the picker, press ⇧⌘G, then ⌘V and Return.";
+    } else _tile.hint.stringValue=@"Couldn’t copy. Try dragging the file.";
 }
 - (void)placeBeside:(NSRect)settings {
     NSScreen *screen=NSScreen.mainScreen;
@@ -140,7 +198,7 @@ static NSRect settingsFrame() {
     CGFloat x=right ? NSMaxX(settings)+12 : NSMinX(settings)-NSWidth(self.frame)-12;
     CGFloat y=NSMidY(settings)-NSHeight(self.frame)/2;
     if (NSIsEmptyRect(settings)) { x=NSMaxX(area)-NSWidth(self.frame); y=NSMidY(area)-NSHeight(self.frame)/2; }
-    _tile.pointsLeft=right;
+
     [self setFrameOrigin:NSMakePoint(round(MAX(NSMinX(area),MIN(x,NSMaxX(area)-NSWidth(self.frame)))),
                                     round(MAX(NSMinY(area),MIN(y,NSMaxY(area)-NSHeight(self.frame)))))];
 }

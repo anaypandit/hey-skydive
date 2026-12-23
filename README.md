@@ -25,7 +25,7 @@ Leave ChatGPT open. If you close the Skydive window, Hey Skydive will try to reo
 ## Get started
 
 1. [Download Hey Skydive](https://github.com/anaypandit/hey-skydive/releases/latest/download/Hey-Skydive.dmg) and double-click **Hey-Skydive.dmg**.
-2. Drag **Hey Skydive** onto **Applications**. Leave the installer window open.
+2. Drag **Hey Skydive** onto **Applications**. Or select the app, press ⌘C, double-click **Applications** and press ⌘V. Leave the installer window open.
 3. Open **Hey Skydive** from **Applications**. If you see the welcome screen, eject the installer and [set up your voice](#voice-setup).
 
 ### If macOS blocks the app
@@ -47,12 +47,15 @@ When the welcome screen appears, you can eject the installer.
 Click **Start Setup**. Hey Skydive checks both permissions before it starts listening. If you already granted one, it skips that step.
 
 1. **Microphone** — Click **Allow** when macOS asks.
-2. **Accessibility** — System Settings opens with a small guide beside it. Drag the blue **Hey Skydive** tile into the list and turn it on. If it’s already in the list, just turn it on. If macOS asks which app to control, choose **Skydive** only.
+2. **Skydive access** — Follow the guide beside System Settings. If you see a switch beside **Hey Skydive**, turn it on. If your Mac offers per-app access, use these steps.
+   - Click **+** and pick **Hey Skydive** under **Recently Requested**. Click **Choose Apps**. If Hey Skydive is already listed, click its info button.
+   - Click **+** again. Drag **Skydive.app** from the guide to the middle of the **file list** in the picker. Click **Add** and confirm on your Mac.
+   - For **Skydive** only, change **Ask First** to **Always**. Confirm and click **Done**.
 3. **Voice Setup** — The guide closes and the speaking prompts start automatically. Say **“Hey Skydive”** three times, pausing for a second between tries. Say it once more to test it.
 
-<p align="center"><img src="docs/images/setup/welcome.png" width="39%" alt="The three setup steps and blue Start Setup button"> <img src="docs/images/setup/accessibility-guide.png" width="40%" alt="Floating guide with a draggable Hey Skydive tile and a plus button alternative"></p>
+<p align="center"><img src="docs/images/setup/welcome.png" width="39%" alt="The three setup steps and blue Start Setup button"> <img src="docs/images/setup/accessibility-guide.png" width="40%" alt="Three steps for allowing Skydive control, with a Skydive.app tile and Copy Path button"></p>
 
-**Prefer clicking?** Click **+** in Settings and pick **Hey Skydive** under **Recently Requested**. If it’s missing, choose the app from Applications. If you close the guide, click **Open Settings** in the menu bar panel to bring it back.
+**Prefer the keyboard?** Click **Copy Path** in the guide. In the file picker, press ⇧⌘G, paste with ⌘V or **Edit → Paste** and press Return. Check the selected app and click **Add**. [More help with access](docs/guide.md#allow-control-of-skydive)
 
 <p align="center"><img src="docs/images/setup/permissions.png" width="43%" alt="The menu bar panel can reopen Settings at step two"> <img src="docs/images/setup/first-example.png" width="46%" alt="The first speaking prompt after both permissions are granted"></p>
 

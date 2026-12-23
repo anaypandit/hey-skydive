@@ -21,7 +21,7 @@ There are no simulated keystrokes. [VoiceControl.mm](../Sources/Skydive/VoiceCon
 
 ## Install the Mac app
 
-[Download Hey-Skydive.dmg](https://github.com/anaypandit/hey-skydive/releases/latest/download/Hey-Skydive.dmg) and open it. Drag **Hey Skydive** onto **Applications**. Leave the installer open and launch Hey Skydive from Applications. For an update, quit the helper first and replace the copy you normally use.
+[Download Hey-Skydive.dmg](https://github.com/anaypandit/hey-skydive/releases/latest/download/Hey-Skydive.dmg) and open it. Drag **Hey Skydive** onto **Applications**. You can also select the app, press ⌘C, double-click **Applications** and press ⌘V. Leave the installer open and launch Hey Skydive from Applications. For an update, quit the helper first and replace the copy you normally use.
 
 Apple hasn’t notarized this release. If macOS can’t verify Hey Skydive, click **Done**. Only proceed if you trust the download. Double-click **Security** in the installer and click **Open** if prompted. The shortcut takes you to the Security section of System Settings. [Find Open Anyway](../README.md#if-macos-blocks-the-app) next to Hey Skydive and confirm. Eject the installer once the app opens. [Apple explains the warning](https://support.apple.com/en-us/102445).
 
@@ -40,7 +40,7 @@ The script fetches pinned dependencies over HTTPS, checks their SHA-256 hashes, 
 Click **Start Setup**. If Skydive voice is active, stop it first.
 
 1. Allow **Microphone**.
-2. The app opens System Settings and a floating guide if it needs permission to control Skydive. Drag the blue tile into the list and enable Hey Skydive. If you close the guide, use **Open Settings** in the panel to reopen it.
+2. The app opens System Settings and a floating guide if it needs permission to control Skydive. [Allow control of Skydive](#allow-control-of-skydive). If you close the guide, use **Open Settings** in the panel to reopen it.
 3. Once both permissions are in place, the guide closes and Voice Setup starts automatically, even if ChatGPT is closed. Say the phrase three times, then once more to test it.
 
 **Keep Paused** leaves the helper off. **Skip for Now** during training uses the generic detector. Click the blue mic beside the power icon to start later. An existing profile stays on your Mac when you update.
@@ -49,10 +49,19 @@ After the test, the menu bar panel opens automatically. Open the app again from 
 
 - **Open Microphone** takes you to the permission switch for Hey Skydive. Turn it on to continue.
 - **Open ChatGPT** launches the desktop app. Leave it running.
-- **Open Settings** requests access and opens the Accessibility list, called **System & App Protection Override** on newer Macs. The floating guide stays visible while you work in Settings. Drag anywhere on the blue tile into the list. If Hey Skydive is listed, turn it on.
-- **Prefer clicking?** Click **+** and select **Hey Skydive** under **Recently Requested** if offered. Otherwise, use **Choose App…** to add Hey Skydive from Applications. If an old entry no longer works after an update, remove that entry and add the new copy.
+- **Open Settings** reopens the permission screen and the floating guide.
 
-On macOS 27.3 or later, this build requests control of Skydive alone. When macOS offers **Choose Apps**, select **Skydive**. [Apple explains how to limit access to specific apps](https://support.apple.com/en-us/149699). Older systems may offer only broader access.
+## Allow control of Skydive
+
+On macOS 27.3 or later, **System & App Protection Override** lets you [limit control to one app](https://support.apple.com/en-us/149699). The first list asks **which app needs permission**. The second asks **which app it can control**.
+
+1. Click **+** and choose **Hey Skydive** under **Recently Requested**. If it’s missing, use **Choose App…** and select Hey Skydive from Applications. Click **Choose Apps**. If Hey Skydive is already listed, click its info button instead.
+2. Click **+** in the window for Hey Skydive. Drag **Skydive.app** from the guide to the middle of the file picker’s list. Check that **Skydive** is selected, click **Add** and confirm on your Mac.
+3. Next to **Skydive**, change **Ask First** to **Always** so the wake phrase can start voice hands-free. Confirm and click **Done**.
+
+**Without dragging** — Click **Copy Path**. In the file picker, press ⇧⌘G, paste with ⌘V or **Edit → Paste** and press Return. Then click **Add**. If the guide is waiting for Skydive, open Skydive in ChatGPT first.
+
+**Older Macs** — In **Accessibility**, turn on **Hey Skydive**. If it’s missing, click **+**, select **Hey Skydive.app** in the file picker and click **Open**. This permission can apply across apps. If an old entry stops working after an update, remove that entry and add the new copy.
 
 macOS may ask you to confirm or reopen the app. Wait for **Listening** before saying your phrase. **Open at login** is optional.
 

@@ -2,7 +2,7 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <Foundation/Foundation.h>
 
-static NSString *const skydiveBundleID = @"com.openai.sky.dive";
+#import "Skydive/SkydiveApplication.h"
 
 // A grant for a different app is insufficient on systems with per-app control.
 static inline BOOL skydiveAccess(BOOL prompt=NO) {

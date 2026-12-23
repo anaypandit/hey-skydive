@@ -370,9 +370,15 @@ static BOOL openPrivacyPane(NSString *name) {
         return;
     }
     BOOL trusted=skydiveAccess();
-    if (trusted && _accessGuide.visible && !_accessGuide.tile.dragging) {
+    if (!trusted && _accessGuide.visible) [_accessGuide refreshTarget];
+    if (trusted && _accessGuide) {
+        if (_accessGuide.tile.dragging) return;
+        BOOL wasOpen=_accessGuide.visible;
+        _accessGuide.delegate=nil;
+        [_accessGuide orderOut:nil];
         [_accessGuide close];
-        if (!training) [self showPanel];
+        _accessGuide=nil;
+        if (wasOpen && !training) [self showPanel];
     }
     if (!training && !chatOpen()) return [self idle:@"Waiting for ChatGPT"];
     if (!trusted) {
@@ -585,7 +591,7 @@ static BOOL openPrivacyPane(NSString *name) {
         [_accessGuide placeBeside:settingsFrame()];
         [_accessGuide orderFrontRegardless];
         // Wait for a cold launch of System Settings before aligning the guide.
-        AccessGuide *guide=_accessGuide;
+        __weak AccessGuide *guide=_accessGuide;
         NSRect initial=guide.frame;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,750*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
             if (guide.visible && !guide.tile.dragging && NSEqualRects(initial,guide.frame))

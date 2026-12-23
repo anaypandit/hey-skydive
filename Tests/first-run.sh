@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ -e .build/c-api.h && -e .build/onnxruntime_c_api.h && -e ".build/Hey Skydive.app/Contents/Resources/unigram.txt" ]] || ./build.sh
 stage=$(mktemp -d "$PWD/.build/setup.XXXXXXXX")
+trap 'find "$stage" -depth -delete' EXIT
 export HEY_SETUP_TEST_DIR="$stage"
 python3 - <<'PY'
 import os

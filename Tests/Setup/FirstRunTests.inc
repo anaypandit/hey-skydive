@@ -55,6 +55,7 @@
     NSData *blob=neural::encodePattern(sample);
     __block int prompts=0,frames=0,guides=0;
     __block BOOL accept=NO, skip=NO, retryPrefix=YES;
+    __block int promptTicks=0;
     NSTimer *responses=[NSTimer timerWithTimeInterval:.16 repeats:YES block:^(NSTimer *timer){
         if(!NSApp.modalWindow)return;
         auto button=[](NSString *title) -> NSButton * {
@@ -89,9 +90,19 @@
             if(retryPrefix) {
                 ++guides;
                 retryPrefix=NO;
+                clockTime+=90; // Finish confirming Settings before the first example.
+                self->_listener.lastBuffer=now(); // The mic stays active throughout.
                 self->_listener.onExample(NSData.data);
                 return;
             }
+            // Let the 250 ms guard run between examples. Total time exceeds
+            // the initial deadline but each subsequent example takes <60 s.
+            if (promptTicks==0 && frames) {
+                clockTime+=40;
+                self->_listener.lastBuffer=now();
+            }
+            if (++promptTicks<3) return;
+            promptTicks=0;
             assert(accept && ++frames<=4);
             void (^deliver)(NSData *)=self->_listener.onExample;
             dispatch_async(dispatch_get_main_queue(), ^{deliver(blob);});
@@ -170,16 +181,35 @@
     assert(!_panel.visible && _accessGuide.visible && !_accessGuide.hidesOnDeactivate);
     assert([_accessGuide.title containsString:@"2 of 3"]);
     puts("PASS microphone first, then automatic access guide with no capture before both grants");
-    SetupIcon *tile=_accessGuide.tile;
-    assert(NSWidth(tile.frame)>220 && NSHeight(tile.frame)>100);
-    for (NSView *child in tile.subviews)
-        assert([tile hitTest:NSMakePoint(NSMidX(child.frame)+NSMinX(tile.frame),NSMidY(child.frame)+NSMinY(tile.frame))]==tile);
-    NSDraggingItem *item=[tile appItemAt:NSMakePoint(50,50)];
-    NSPasteboardItem *file=(NSPasteboardItem *)item.item;
-    assert([[file stringForType:NSPasteboardTypeFileURL] isEqual:NSBundle.mainBundle.bundleURL.absoluteString]);
-    assert([[file stringForType:NSPasteboardTypeURL] isEqual:NSBundle.mainBundle.bundleURL.absoluteString]);
-    [tile finishDrop:NSDragOperationNone];
-    assert([tile.hint.stringValue containsString:@"Click +"]);
+    for (int scoped=0;scoped<=1;++scoped) {
+        AccessGuide *guide=[[AccessGuide alloc] initWithScopedAccess:scoped];
+        SetupIcon *tile=guide.tile;
+        assert(NSWidth(tile.frame)>220 && NSHeight(tile.frame)>=60);
+        for (NSView *child in tile.subviews)
+            assert([tile hitTest:NSMakePoint(NSMidX(child.frame)+NSMinX(tile.frame),NSMidY(child.frame)+NSMinY(tile.frame))]==tile);
+        NSURL *url=tile.fileURL;
+        if (scoped) {
+            assert(!url || isSkydiveApp(url));
+            assert(![url isEqual:NSBundle.mainBundle.bundleURL]);
+            assert(!isSkydiveApp(NSBundle.mainBundle.bundleURL));
+            tile.fileURL=nil;
+            assert(![tile appItemAt:NSZeroPoint]);
+            tile.fileURL=[NSURL fileURLWithPath:@"/Test Folder/Skydive.app" isDirectory:YES];
+        } else assert([url isEqual:NSBundle.mainBundle.bundleURL]);
+        NSDraggingItem *item=[tile appItemAt:NSMakePoint(50,50)];
+        assert([item.item isKindOfClass:NSURL.class] && [item.item isEqual:tile.fileURL]);
+        [tile finishDrop:NSDragOperationNone];
+        assert([tile.hint.stringValue containsString:@"Copy Path"]);
+        [tile finishDrop:NSDragOperationCopy];
+        assert(![tile.hint.stringValue containsString:@"if selected"]);
+        id unusedSession=[NSObject new]; // The mask depends only on the drag context.
+        assert([tile draggingSession:unusedSession sourceOperationMaskForDraggingContext:NSDraggingContextOutsideApplication]==NSDragOperationGeneric);
+        assert([tile draggingSession:unusedSession sourceOperationMaskForDraggingContext:NSDraggingContextWithinApplication]==NSDragOperationNone);
+        [tile finishDrop:NSDragOperationGeneric];
+        assert([tile.hint.stringValue containsString:@"if selected"]);
+        assert(!ax && starts==beforeAccess && !frames);
+        [guide close];
+    }
     [_accessGuide close];
     [self showPanel];
     assert(_stepSettings.hidden && [_stepAction.title isEqual:@"Open Settings"]);
@@ -191,7 +221,7 @@
     openedPane=nil;[_stepAction performClick:nil];
     assert(accessPrompts==1 && [openedPane isEqual:@"Accessibility"] && _accessGuide.visible);
     ax=true;voiceState=MicState::unknown;[self refresh];voiceState=MicState::idle;
-    assert(!_listener && !frames && !_accessGuide.visible);
+    assert(!_listener && !frames && !_accessGuide);
     [self refresh];drain();[self refresh];drain();[self refresh];
     assert(prompts==4 && guides==2 && frames==4 && !_settingUp && !attempts && !_listener);
     assert(neural::loadProfile(@"Hey Skydive").size()==3 && neural::loadProfile(@"Other").empty());
@@ -201,14 +231,14 @@
     [self applicationShouldHandleReopen:NSApp hasVisibleWindows:YES];
     assert(_panel.visible && !_panel.fading);
     chat=true;[self refresh];drain();[self refresh];assert(_listener);
-    puts("PASS native drag data, rejected drop fallback and repeat Settings without a second prompt");
+    puts("PASS native picker URL, ignored copies, rejected drop fallback and repeat Settings without a second prompt");
     assert(_nextStep.hidden && _panel.visible && NSHeight(_panel.frame)==310 && NSMaxY(_panel.frame)==top);
     assert([_summary.caption.stringValue isEqual:@"Listening"]);
     [_panel close];
     [self applicationShouldHandleReopen:NSApp hasVisibleWindows:NO];
     assert(_panel.visible && !_panel.fading);
     puts("PASS automatic panel, microphone, ChatGPT, scoped access, compact listening and reopen");
-    puts("PASS access before training, automatic speaking prompts and four samples with ChatGPT closed");
+    puts("PASS automatic speaking prompts, extra time after Settings and a fresh deadline per sample");
     reset();[self reviewSetupShowingPanel:YES];[self refresh];drain();[self refresh];
     assert(prompts==5 && ![prefs() boolForKey:@"VoiceSetupPending"]);
     accept=NO;
