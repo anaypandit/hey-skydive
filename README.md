@@ -14,7 +14,7 @@ Mac blocked the app? [Find Open Anyway](#if-macos-blocks-the-app)
 
 [Get started](#get-started) · [Choose a phrase](#choose-a-wake-phrase) · [Release notes](https://github.com/anaypandit/hey-skydive/releases/latest)
 
-<img src="docs/images/listening.png" width="48%" alt="Skydive with Require Hey on. Say Hey Skydive."> <img src="docs/images/custom-panel.png" width="48%" alt="Custom word Nova with Require Hey off and a Bluetooth headset selected">
+<img src="docs/images/menu-bar/listening.png" width="48%" alt="Skydive with Require Hey on. Say Hey Skydive."> <img src="docs/images/menu-bar/custom-phrase.png" width="48%" alt="Custom word Nova with Require Hey off and a Bluetooth headset selected">
 
 </div>
 
@@ -36,7 +36,7 @@ Apple hasn’t notarized this release. If macOS says it can’t verify **Hey Sky
 2. In the installer, double-click **Security** (the System Settings icon). If your Mac asks to open System Settings, click **Open**.
 3. Next to **Hey Skydive**, click **Open Anyway** and confirm. Use Touch ID or your Mac password if asked.
 
-<img src="docs/images/open-anyway.png" width="540" alt="Example of the Security section. Open Anyway is on the right of the Hey Skydive warning.">
+<img src="docs/images/setup/open-anyway.png" width="540" alt="Example of the Security section. Open Anyway is on the right of the Hey Skydive warning.">
 
 **Can’t find the button?** Open **System Settings → Privacy & Security** and scroll down to **Security**. If **Open Anyway** is missing, try opening Hey Skydive from Applications first.
 
@@ -50,13 +50,13 @@ Click **Start Setup**. Hey Skydive checks both permissions before it starts list
 2. **Accessibility** — System Settings opens with a small guide beside it. Drag the blue **Hey Skydive** tile into the list and turn it on. If it’s already in the list, just turn it on. If macOS asks which app to control, choose **Skydive** only.
 3. **Voice Setup** — The guide closes and the speaking prompts start automatically. Say **“Hey Skydive”** three times, pausing for a second between tries. Say it once more to test it.
 
-<p align="center"><img src="docs/images/welcome.png" width="39%" alt="The three setup steps and blue Start Setup button"> <img src="docs/images/access-guide.png" width="40%" alt="Floating guide with a draggable Hey Skydive tile and a plus button alternative"></p>
+<p align="center"><img src="docs/images/setup/welcome.png" width="39%" alt="The three setup steps and blue Start Setup button"> <img src="docs/images/setup/accessibility-guide.png" width="40%" alt="Floating guide with a draggable Hey Skydive tile and a plus button alternative"></p>
 
 **Prefer clicking?** Click **+** in Settings and pick **Hey Skydive** under **Recently Requested**. If it’s missing, choose the app from Applications. If you close the guide, click **Open Settings** in the menu bar panel to bring it back.
 
-<p align="center"><img src="docs/images/ready.png" width="43%" alt="The menu bar panel can reopen Settings at step two"> <img src="docs/images/setup.png" width="46%" alt="The first speaking prompt after both permissions are granted"></p>
+<p align="center"><img src="docs/images/setup/permissions.png" width="43%" alt="The menu bar panel can reopen Settings at step two"> <img src="docs/images/setup/first-example.png" width="46%" alt="The first speaking prompt after both permissions are granted"></p>
 
-<p align="center"><img src="docs/images/training.png" width="45%" alt="Listening for the third example"> <img src="docs/images/verify.png" width="45%" alt="The fourth attempt checks your pronunciation"></p>
+<p align="center"><img src="docs/images/setup/voice-training.png" width="45%" alt="Listening for the third example"> <img src="docs/images/setup/verify-phrase.png" width="45%" alt="The fourth attempt checks your pronunciation"></p>
 
 ### Start Skydive hands-free
 
@@ -92,7 +92,7 @@ Click the outlined cursor in the menu bar. Under **Wake word**, pick **Skydive**
 
 To add your own, choose **Add Custom Wake Word…**, enter **Nova** or another distinctive word or short phrase, then click **Save and Use**. Use at least three English letters and up to 48 characters including spaces. Leave “Hey” to the switch.
 
-<p align="center"><img src="docs/images/custom.png" width="44%" alt="Saving Nova as a custom wake word"> <img src="docs/images/manage.png" width="37%" alt="Voice Setup for Hey Nova with Set Up Again and Forget Voice"></p>
+<p align="center"><img src="docs/images/menu-bar/add-wake-word.png" width="44%" alt="Saving Nova as a custom wake word"> <img src="docs/images/menu-bar/manage-profile.png" width="37%" alt="Voice Setup for Hey Nova with Set Up Again and Forget Voice"></p>
 
 Voice Setup trains the full phrase in the preview. Changing the word or switch keeps your saved profile. Switch back to that exact phrase to use it again, or click the blue mic to train the new phrase.
 
@@ -109,7 +109,7 @@ Click the cursor to open the panel. Click again or outside it to close. Right-cl
 | Power button | Quit Hey Skydive and leave ChatGPT running. |
 | Open at login | Start Hey Skydive when you sign in. It waits for ChatGPT before using the mic. |
 
-<p align="center"><img src="docs/images/active.png" width="48%" alt="Voice active while Skydive uses the mic"> <img src="docs/images/paused.png" width="48%" alt="Paused with the top switch turned off"></p>
+<p align="center"><img src="docs/images/menu-bar/voice-active.png" width="48%" alt="Voice active while Skydive uses the mic"> <img src="docs/images/menu-bar/paused.png" width="48%" alt="Paused with the top switch turned off"></p>
 
 **Voice active** means Skydive has the mic. Say **“stop listening”** or choose **Session → Stop Voice** in Skydive to end voice. Hey Skydive then listens for your phrase again.
 
@@ -128,7 +128,7 @@ Click the cursor to open the panel. Click again or outside it to close. Right-cl
 <details>
 <summary>What if the mic is unavailable or voice won’t start?</summary>
 
-<p align="center"><img src="docs/images/missing-mic.png" width="380" alt="Choose a mic appears when the selected microphone is disconnected"></p>
+<p align="center"><img src="docs/images/menu-bar/missing-microphone.png" width="380" alt="Choose a mic appears when the selected microphone is disconnected"></p>
 
 - **Choose a mic** — Reconnect the device or choose **Automatic**. Use an external mic with the laptop closed.
 - **Open ChatGPT** — Launch the desktop app and wait for **Listening**.
@@ -155,6 +155,6 @@ cd hey-skydive
 
 The [build script](build.sh) verifies the downloads and installs the app in `~/Applications`. Run `./build.sh` to build without installing.
 
-[Setup and removal](docs/guide.md) · [Tests and limitations](docs/testing.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY.md)
+[Project layout](docs/guide.md#project-layout) · [Setup and removal](docs/guide.md) · [Tests and limitations](docs/testing.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY.md)
 
 The bundled openWakeWord models have [noncommercial terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Hey Skydive is independent of OpenAI.

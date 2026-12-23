@@ -1,6 +1,6 @@
 #pragma once
 #import <AppKit/AppKit.h>
-#import "SkydiveState.h"
+#import "Skydive/SkydiveState.h"
 
 enum class VoiceAction { unavailable, start, stop };
 enum class WakeStep { wait, reveal, start, success, failed };

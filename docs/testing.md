@@ -10,6 +10,10 @@ The panel tests in the first-run suite check recovery when an older build saved 
 
 Run `./Tests/voice-examples.sh` to send synthesized speech through the production listener on a background queue. It waits for the audio stack to unwind before processing the queued samples. It checks three examples, a fourth verification, discarded callbacks after replacement and shutdown, and one wake from the trained listener. The test uses a temporary WAV and never opens a microphone.
 
+## Menu bar panel
+
+Run `./Tests/panel.sh` in an interactive macOS session to check the menu bar panel’s position, rounded corners, controls and animations. The test uses a separate process and leaves the listener off.
+
 ## Require “Hey”
 
 Run `./Tests/phrases.sh` to check the four presets, a custom word (Nova) and a custom phrase (Blue Moon) using three synthetic voices. It tests the word alone with the switch off, the prefixed phrase with it on, and bare-word rejection with it on. It also tests the prefix check with synthetic voice profiles. These are regression checks using generated clips, not estimates of recognition in a room.
@@ -32,11 +36,11 @@ Run `./build.sh` and `./Tests/run.sh` from the project root. The script generate
 
 The earlier “Computer” detector fired on 13 of the 18 similar clips in each condition. Competing token sequences and a slightly longer wait for the word ending reduced that to four. All four remaining false triggers were “computers.” These same six voices informed the tuning. An additional informal check with four other synthetic voices detected “Computer” in three of four clean clips and one of four noisy clips. Speaking clearly and leaving a pause after the wake word helps separate it from the next command. Speech containing the actual word can activate the helper.
 
-[Voice control tests](../Tests/voice.mm) cover start and stop labels, hidden panels, visible controls, unknown states, expired requests, stale detections, permission loss, changed sessions, inactive desktops and duplicate suppression. They send no events to Skydive. They include a regression check for an active Stop Voice control when per-process audio looks idle. The separate live checks below require an installed copy.
+[Voice control tests](../Tests/Skydive/VoiceControlTests.mm) cover start and stop labels, hidden panels, visible controls, unknown states, expired requests, stale detections, permission loss, changed sessions, inactive desktops and duplicate suppression. They send no events to Skydive. They include a regression check for an active Stop Voice control when per-process audio looks idle. The separate live checks below require an installed copy.
 
 ## Neural profile checks
 
-The stream and noise test commands also run [the neural regression test](../Tests/neural.cpp). It checks enrollment, irregular input chunks, duplicate suppression, a different phrase and rearming. The background statistics in SpeechStats.inc come from synthesized speech only. The detector removes features common to ordinary speech before comparing each rolling window with three local examples. Test live with the same microphone and distance used for setup.
+The stream and noise test commands also run [the neural regression test](../Tests/VoiceProfile/NeuralMatcherTests.cpp). It checks enrollment, irregular input chunks, duplicate suppression, a different phrase and rearming. The background statistics in [SpeechStats.inc](../Sources/VoiceProfile/SpeechStats.inc) come from synthesized speech only. The detector removes features common to ordinary speech before comparing each rolling window with three local examples. Test live with the same microphone and distance used for setup.
 
 ## Continuous listening
 

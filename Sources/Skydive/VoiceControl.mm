@@ -1,5 +1,5 @@
-#import "VoiceControl.h"
-#import "SkydiveAccess.h"
+#import "Skydive/VoiceControl.h"
+#import "Skydive/SkydiveAccess.h"
 
 static double uptime() { return NSProcessInfo.processInfo.systemUptime; }
 

@@ -52,17 +52,17 @@ name="Hey Skydive.app"
 app="$work/$name"
 res="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$res"
-cp ../Sources/Info.plist "$app/Contents/"
+cp ../Resources/Info.plist "$app/Contents/"
 cp embedding_model.onnx melspectrogram.onnx openwakeword.license "$res/"
 cp ../LICENSE ../THIRD_PARTY.md "$res/"
-cp ../Sources/Hey.icns ../Sources/{Active,Idle}*.png "$res/"
-python3 ../Sources/vocab.py "$work/model" > "$res/unigram.txt"
+cp ../Resources/Icons/Hey.icns ../Resources/Icons/{Active,Idle}{,@2x}.png "$res/"
+python3 ../Packaging/extract-vocabulary.py "$work/model" > "$res/unigram.txt"
 for part in encoder decoder joiner; do cp "$work"/model/"$part"-*-64.onnx "$res/$part.onnx"; done
 cp "$work"/model/{tokens.txt,README.md} k2-fsa.license microsoft.license ThirdPartyNotices.txt "$res/"
 flags=(-std=c++17 -O2 -mmacosx-version-min=14.2 -I../Sources -I. -Wl,-dead_strip)
 libs=("$work"/lib/lib/*.a -framework Foundation -framework Accelerate -framework CoreML)
-clang++ "${flags[@]}" ../Tests/check.cpp "${libs[@]}" -o check
-clang++ "${flags[@]}" -Wl,-x -Wl,-S -fobjc-arc -Wall ../Sources/*.mm "${libs[@]}" \
+clang++ "${flags[@]}" ../Tests/WakeWord/WakeWordTests.cpp "${libs[@]}" -o check
+clang++ "${flags[@]}" -Wl,-x -Wl,-S -fobjc-arc -Wall ../Sources/{Audio/Listener,App/Main,Skydive/VoiceControl}.mm "${libs[@]}" \
   -framework Cocoa -framework QuartzCore -framework ApplicationServices -framework AVFoundation -framework CoreMedia -framework CoreAudio \
   -framework IOKit -framework ServiceManagement -o "$app/Contents/MacOS/HeySkydive"
 codesign --force --sign - "$app"

@@ -1,4 +1,4 @@
-#import "VoiceControl.h"
+#import "Skydive/VoiceControl.h"
 #include <initializer_list>
 #include <cassert>
 #include <cstdio>

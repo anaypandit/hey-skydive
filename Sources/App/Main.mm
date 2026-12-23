@@ -3,16 +3,16 @@
 #import <ServiceManagement/ServiceManagement.h>
 #import <IOKit/IOKitLib.h>
 #import <CoreAudio/CoreAudio.h>
-#import "Listener.h"
-#import "WakePhrase.h"
-#import "SpeakerInput.h"
-#import "VoiceProfile.h"
-#import "VoiceControl.h"
-#import "SkydiveAccess.h"
+#import "Audio/Listener.h"
+#import "WakeWord/WakePhrase.h"
+#import "Audio/SpeakerInput.h"
+#import "VoiceProfile/VoiceProfile.h"
+#import "Skydive/VoiceControl.h"
+#import "Skydive/SkydiveAccess.h"
 #include <algorithm>
-#include "Detector.hpp"
-#include "Activation.hpp"
-#import "SkydiveState.h"
+#include "WakeWord/WakeWordDetector.hpp"
+#include "Skydive/ActivationGuard.hpp"
+#import "Skydive/SkydiveState.h"
 
 static NSUserDefaults *prefs() { return NSUserDefaults.standardUserDefaults; }
 static double now() { return NSProcessInfo.processInfo.systemUptime; }
@@ -81,8 +81,8 @@ static BOOL openPrivacyPane(NSString *name) {
     return [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:url]];
 }
 
-#include "SetupIcon.inc"
-#include "ListeningBadge.inc"
+#include "Setup/AccessibilityGuide.inc"
+#include "App/ListeningBadge.inc"
 
 @interface WakePanel : NSPanel
 @property(nonatomic) BOOL fading;
@@ -493,8 +493,8 @@ static BOOL openPrivacyPane(NSString *name) {
     }];
 }
 
-#include "Panel.inc"
-#include "VoiceSetup.inc"
+#include "App/MenuBarPanel.inc"
+#include "Setup/VoiceSetup.inc"
 - (void)selectOption:(NSMenuItem *)item {
     if ([[prefs() stringForKey:item.representedObject] isEqualToString:item.title]) return;
     [prefs() setObject:item.title forKey:item.representedObject];

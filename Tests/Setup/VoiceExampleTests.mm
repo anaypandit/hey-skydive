@@ -1,6 +1,6 @@
 // Exercise the production audio-to-main-queue path without opening a mic or
 // loading a user's saved profile. The emitting stack must be gone at delivery.
-#import "Listener.mm"
+#import "Audio/Listener.mm"
 #include <cassert>
 
 int main(int argc,char **argv) {

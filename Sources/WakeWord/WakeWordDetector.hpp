@@ -1,8 +1,8 @@
 #pragma once
 #include "c-api.h"
-#include "NoiseFilter.hpp"
+#include "Audio/NoiseFilter.hpp"
 #include <memory>
-#include "Custom.hpp"
+#include "WakeWord/PhraseTokenizer.hpp"
 #include <string>
 #include <stdexcept>
 

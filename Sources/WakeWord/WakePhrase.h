@@ -1,6 +1,6 @@
 #pragma once
 #import <Foundation/Foundation.h>
-#include "Custom.hpp"
+#include "WakeWord/PhraseTokenizer.hpp"
 
 // The menu stores a word. Only the full spoken phrase selects a voice profile.
 namespace wake {

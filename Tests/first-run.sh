@@ -8,19 +8,19 @@ export HEY_SETUP_TEST_DIR="$stage"
 python3 - <<'PY'
 import os
 stage=os.environ['HEY_SETUP_TEST_DIR']
-s=open("Sources/Main.mm").read()
-store=open("Sources/VoiceProfile.h").read()
+s=open("Sources/App/Main.mm").read()
+store=open("Sources/VoiceProfile/VoiceProfile.h").read()
 start=store.index("    NSURL *base=")
 store=store[:start]+'    return [NSURL fileURLWithPath:[NSProcessInfo.processInfo.environment[@"HEY_SETUP_TEST_DIR"] stringByAppendingPathComponent:@"profile.plist"]];\n'+store[store.index("}",start):]
 open(stage+"/TestStore.h","w").write(store)
-s=s.replace("VoiceProfile.h","TestStore.h")
-s=s[:s.index('static NSUserDefaults *prefs')]+'#include "MockDevices.inc"\n'+s[s.index("static BOOL internalMic"):]
-s=s.replace('#import "SkydiveAccess.h"','')
-s=s[:s.index('static BOOL openPrivacyPane')] + s[s.index('#include "SetupIcon.inc"'):]
+s=s.replace("VoiceProfile/VoiceProfile.h","TestStore.h")
+s=s[:s.index('static NSUserDefaults *prefs')]+'#include "Setup/MockDevices.inc"\n'+s[s.index("static BOOL internalMic"):]
+s=s.replace('#import "Skydive/SkydiveAccess.h"','')
+s=s[:s.index('static BOOL openPrivacyPane')] + s[s.index('#include "Setup/AccessibilityGuide.inc"'):]
 s=s.replace('[AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeAudio]','(id)systemMic').replace('[AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]','(micPermission ? AVAuthorizationStatusAuthorized : AVAuthorizationStatusDenied)')
-s=s.replace('#import "SpeakerInput.h"','static bool onSpeakers=false; static BOOL speakerRoute(AVCaptureDevice *d){return onSpeakers;}')
+s=s.replace('#import "Audio/SpeakerInput.h"','static bool onSpeakers=false; static BOOL speakerRoute(AVCaptureDevice *d){return onSpeakers;}')
 s=s.replace('skydiveMic()', 'voiceState')
-s=s.replace('#include "Panel.inc"', '#include "Panel.inc"\n#include "FirstRunTests.inc"')
+s=s.replace('#include "App/MenuBarPanel.inc"', '#include "App/MenuBarPanel.inc"\n#include "Setup/FirstRunTests.inc"')
 s=s[:s.index('int main()')]+ 'int main(){ @autoreleasepool {return [[App new] testSetup];} }'
 open(stage+"/test-setup.mm","w").write(s)
 PY

@@ -1,4 +1,4 @@
-#include "Detector.hpp"
+#include "WakeWord/WakeWordDetector.hpp"
 #include <random>
 #include <cmath>
 #include <vector>

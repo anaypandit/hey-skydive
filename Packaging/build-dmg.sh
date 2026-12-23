@@ -21,10 +21,10 @@ cleanup() {
     fi
 }
 trap cleanup EXIT
-swiftc -module-cache-path .build/swiftcache Packaging/Artwork.swift -o "$stage/artwork"
+swiftc -module-cache-path .build/swiftcache Packaging/InstallerArtwork.swift -o "$stage/artwork"
 "$stage/artwork" "$stage"
 ditto --norsrc --noextattr "$src" "$stage/$app"
-"$envdir/bin/dmgbuild" -s Packaging/layout.py -D "stage=$stage" "Hey Skydive" "$stage/Hey-Skydive.dmg"
+"$envdir/bin/dmgbuild" -s Packaging/dmg-layout.py -D "stage=$stage" "Hey Skydive" "$stage/Hey-Skydive.dmg"
 image="$stage/Hey-Skydive.dmg"
 hdiutil verify -quiet "$image"
 mkdir -p "$mount"

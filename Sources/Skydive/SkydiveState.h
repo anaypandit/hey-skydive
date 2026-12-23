@@ -2,7 +2,7 @@
 #import <AppKit/AppKit.h>
 #import <CoreAudio/CoreAudio.h>
 
-#include "Activation.hpp"
+#include "Skydive/ActivationGuard.hpp"
 
 // Query the input streams of this process alone. Other apps can use the
 // same microphone and the Skydive process remains alive between sessions.

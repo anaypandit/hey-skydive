@@ -10,7 +10,7 @@
 2. Ask a question. While Skydive shows Stop Voice or reports active audio input, the helper pauses wake detection.
 3. Tell Skydive **“stop listening.”** Once Skydive returns to its idle voice state, the helper starts listening for the wake word again. Wait for **Listening** in the helper panel before the next request.
 
-There are no simulated keystrokes. [VoiceControl.mm](../Sources/VoiceControl.mm) uses macOS Accessibility to find an explicit Start Voice or unmute control in Skydive. If needed, it asks macOS to reopen the Skydive app. It checks the target process and input activity again before acting. A start is confirmed when Skydive reports microphone activity or offers a stop or mute control. If the first request goes unanswered, the helper can retry once after three seconds. It requires three fresh idle checks, an enabled Start Voice menu item, the same process and valid permissions. A timed-out Accessibility call prevents a retry.
+There are no simulated keystrokes. [VoiceControl.mm](../Sources/Skydive/VoiceControl.mm) uses macOS Accessibility to find an explicit Start Voice or unmute control in Skydive. If needed, it asks macOS to reopen the Skydive app. It checks the target process and input activity again before acting. A start is confirmed when Skydive reports microphone activity or offers a stop or mute control. If the first request goes unanswered, the helper can retry once after three seconds. It requires three fresh idle checks, an enabled Start Voice menu item, the same process and valid permissions. A timed-out Accessibility call prevents a retry.
 
 ## Before installing
 
@@ -74,13 +74,27 @@ The helper processes microphone buffers in memory using [openWakeWord](https://g
 
 Accessibility is a broad system permission. This helper uses it to read Skydive’s Session menu and relevant button labels and invoke a voice-start action. It checks ChatGPT, the login session, current input device and permissions first. Wake detection pauses when ChatGPT closes or the session locks or sleeps. Training requires both permissions but can run while ChatGPT is closed. It cannot start Skydive during training.
 
-[Core Audio activity](../Sources/SkydiveState.h) indicates an active input stream. It cannot prove whether Skydive is interpreting particular speech. The helper checks Skydive and its agent separately from other apps. macOS can attribute a stream to a shared system service, so the helper also uses Skydive’s own Session menu and named buttons. If an audio query fails, it waits. It never treats another app’s use of the mic as evidence that Skydive is listening. A text-only task with the mic off can still be switched to voice. If an update changes the process identifier, labels or audio behavior, the handoff may fail. There is no automatic timeout that mutes a voice session.
+[Core Audio activity](../Sources/Skydive/SkydiveState.h) indicates an active input stream. It cannot prove whether Skydive is interpreting particular speech. The helper checks Skydive and its agent separately from other apps. macOS can attribute a stream to a shared system service, so the helper also uses Skydive’s own Session menu and named buttons. If an audio query fails, it waits. It never treats another app’s use of the mic as evidence that Skydive is listening. A text-only task with the mic off can still be switched to voice. If an update changes the process identifier, labels or audio behavior, the handoff may fail. There is no automatic timeout that mutes a voice session.
 
 ## Package a Mac release
 
 Run `./build.sh` followed by `./Packaging/build-dmg.sh` on an Apple silicon Mac. The second command installs the pinned packaging dependencies in a project virtual environment, builds a read-only disk image and verifies the app on the mounted volume and after copying it. It leaves the original app signature intact.
 
 Attach `.build/Hey-Skydive.dmg` to the matching GitHub release. Keep that filename so the README download button follows the latest release. The optional ZIP can remain available for existing links.
+
+## Project layout
+
+| Folder | What it contains |
+| --- | --- |
+| [Sources/App](../Sources/App) | App entry point, menu bar panel and listening badge |
+| [Sources/Setup](../Sources/Setup) | Permission prompts, Accessibility guide and voice setup |
+| [Sources/Audio](../Sources/Audio) | Microphone capture, speaker routing and noise filtering |
+| [Sources/WakeWord](../Sources/WakeWord) | Wake phrase selection, tokenization and detection |
+| [Sources/VoiceProfile](../Sources/VoiceProfile) | Voice profiles, audio features and pronunciation matching |
+| [Sources/Skydive](../Sources/Skydive) | Accessibility access, session state and voice controls |
+| [Resources](../Resources) | App metadata and icons |
+| [Packaging](../Packaging) | Model vocabulary, installer artwork and disk image scripts |
+| [Tests](../Tests) | Test scripts and cases grouped by the feature they cover |
 
 ## Development
 

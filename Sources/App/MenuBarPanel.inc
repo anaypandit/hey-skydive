@@ -1,4 +1,4 @@
-#include "SetupSteps.inc"
+#include "Setup/SetupSteps.inc"
 - (void)editWake:(id)sender {
     [_panel close];
     dispatch_async(dispatch_get_main_queue(), ^{

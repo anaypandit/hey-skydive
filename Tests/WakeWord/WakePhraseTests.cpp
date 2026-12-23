@@ -1,5 +1,5 @@
-#include "NeuralWake.hpp"
-#include "Detector.hpp"
+#include "VoiceProfile/NeuralMatcher.hpp"
+#include "WakeWord/WakeWordDetector.hpp"
 #include <cassert>
 #include <cstdio>
 #include <vector>

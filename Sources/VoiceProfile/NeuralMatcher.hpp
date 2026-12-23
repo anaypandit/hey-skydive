@@ -1,6 +1,6 @@
 #pragma once
-#include "WakeEmbedding.hpp"
-#include "PersonalWake.hpp"
+#include "VoiceProfile/WakeEmbedding.hpp"
+#include "VoiceProfile/ProfileMatcher.hpp"
 
 namespace neural {
 // Match changes in speech over time as well as absolute similarities.
@@ -14,7 +14,7 @@ inline float dot(const Frame &a,const Frame &b) {
 // Center and whiten against a reference distribution of synthetic
 // speech. Common features of unrelated words carry much less weight.
 inline Frame whiten(Frame x) {
-    #include "SpeechStats.inc"
+    #include "VoiceProfile/SpeechStats.inc"
     Frame z{};
     for(int i=0;i<96;i++) x[i]-=mean[i];
     for(int i=0;i<96;i++) z[i]=dot(transform[i],x);

@@ -1,4 +1,4 @@
-#include "NeuralWake.hpp"
+#include "VoiceProfile/NeuralMatcher.hpp"
 #include "c-api.h"
 #include <cassert>
 #include <cstdio>

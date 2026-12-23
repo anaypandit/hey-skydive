@@ -5,11 +5,11 @@ cd "$(dirname "$0")/.."
 if [[ -d /Library/Developer/CommandLineTools ]]; then
   export DEVELOPER_DIR=/Library/Developer/CommandLineTools
 fi
-[[ -x .build/check && .build/check -nt Sources/Detector.hpp && .build/check -nt Tests/check.cpp ]] || ./build.sh
-clang++ -std=c++17 -fobjc-arc -ISources Tests/voice.mm -framework Cocoa -framework CoreAudio -o .build/voice-test
+[[ -f ".build/Hey Skydive.app/Contents/Resources/unigram.txt" && -x .build/check && .build/check -nt Sources/WakeWord/WakeWordDetector.hpp && .build/check -nt Tests/WakeWord/WakeWordTests.cpp ]] || ./build.sh
+clang++ -std=c++17 -fobjc-arc -ISources Tests/Skydive/VoiceControlTests.mm -framework Cocoa -framework CoreAudio -o .build/voice-test
 .build/voice-test
 
-clang++ -std=c++17 -fobjc-arc -ISources Tests/input.mm -framework Foundation -framework AVFoundation -framework CoreAudio -o .build/input-test
+clang++ -std=c++17 -fobjc-arc -ISources Tests/Audio/AudioInputTests.mm -framework Foundation -framework AVFoundation -framework CoreAudio -o .build/input-test
 .build/input-test
 
 folder=.build/trials
@@ -39,16 +39,16 @@ if [[ ${1:-} == --stream || ${1:-} == --noise ]]; then
   lib=$(mktemp -d "$PWD/stream-lib.XXXXXXXX")
   trap 'find "$lib" -depth -delete' EXIT
   tar -xjf lib.tar.bz2 -C "$lib" --strip-components 1
-  clang++ -std=c++17 -O2 -I../Sources -I. ../Tests/stream.cpp "$lib"/lib/*.a \
+  clang++ -std=c++17 -O2 -I../Sources -I. ../Tests/WakeWord/StreamingTests.cpp "$lib"/lib/*.a \
     -framework Foundation -framework Accelerate -framework CoreML -o stream-test
-  clang++ -std=c++17 -O2 -I../Sources -I. ../Tests/neural.cpp "$lib"/lib/*.a \
+  clang++ -std=c++17 -O2 -I../Sources -I. ../Tests/VoiceProfile/NeuralMatcherTests.cpp "$lib"/lib/*.a \
     -framework Foundation -framework Accelerate -framework CoreML -o neural-test
   ./neural-test 'Hey Skydive.app/Contents/Resources' 'aircheck/Daniel-Hey Skydive.wav' 'aircheck/Daniel-Hey Siri.wav'
   if [[ ${1:-} == --noise ]]; then
-    clang++ -std=c++17 -O2 -I../Sources -I. ../Tests/noise.cpp "$lib"/lib/*.a \
+    clang++ -std=c++17 -O2 -I../Sources -I. ../Tests/WakeWord/NoiseTests.cpp "$lib"/lib/*.a \
       -framework Foundation -framework Accelerate -framework CoreML -o noise-test
-    python3 ../Tests/noise.py
-    clang++ -std=c++17 -O2 -I../Sources -I. ../Tests/profile.cpp "$lib"/lib/*.a \
+    python3 ../Tests/WakeWord/generate-noise-trials.py
+    clang++ -std=c++17 -O2 -I../Sources -I. ../Tests/VoiceProfile/ProfileMatcherTests.cpp "$lib"/lib/*.a \
       -framework Foundation -framework Accelerate -framework CoreML -o profile-tests
     ./profile-tests aircheck/*.wav reliability/*.wav
     exit

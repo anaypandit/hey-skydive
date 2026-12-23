@@ -1,8 +1,8 @@
-#import "Listener.h"
-#import "WakePhrase.h"
-#import "VoiceProfile.h"
-#import "SpeakerInput.h"
-#include "Detector.hpp"
+#import "Audio/Listener.h"
+#import "WakeWord/WakePhrase.h"
+#import "VoiceProfile/VoiceProfile.h"
+#import "Audio/SpeakerInput.h"
+#include "WakeWord/WakeWordDetector.hpp"
 #include <memory>
 #include <vector>
 
