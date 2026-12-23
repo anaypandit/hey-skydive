@@ -68,7 +68,7 @@
             return nil;
         };
         if(self->_listener.onExample) {
-            assert(self->_settingUp && self->_recordingExamples);
+            assert(self->_settingUp && self->_recordingExamples && ax && micPermission);
             assert(![prefs() boolForKey:@"VoiceSetupRequested"]);
             if (button(@"Cancel")) {
                 assert([prefs() boolForKey:@"Paused"]);
@@ -98,7 +98,7 @@
         } else {
             ++prompts;
             assert(prompts<=10);
-            NSButton *primary=button(@"Set Up My Voice") ?: button(@"Turn On Wake Phrase");
+            NSButton *primary=button(@"Start Setup") ?: button(@"Turn On Wake Phrase");
             if(primary) {
                 assert([primary.cell isKindOfClass:SetupButtonCell.class] && NSApp.modalWindow.defaultButtonCell==primary.cell);
                 NSButton *choice=accept ? primary : button(@"Keep Paused");
@@ -159,11 +159,40 @@
     [self showPanel];
     assert(_panel.visible && !_nextStep.hidden && [_stepAction.title isEqual:@"Open Microphone"]);
     assert(_stepAction.action==@selector(stepPrivacy:));
+    assert(!accessPrompts && !openedPane && !frames);
     micPermission=true;desktop=false;[self refresh];desktop=true;
-    voiceState=MicState::unknown;[self refresh];voiceState=MicState::idle;
-    assert(!_listener && !frames);
+    assert(!accessPrompts && !_listener);
+    int beforeAccess=starts;
+    for (int i=0;i<5;++i) [self refresh];
+    drain();
+    assert(!frames && !_listener && starts==beforeAccess && !attempts);
+    assert(accessPrompts==1 && [openedPane isEqual:@"Accessibility"]);
+    assert(!_panel.visible && _accessGuide.visible && !_accessGuide.hidesOnDeactivate);
+    assert([_accessGuide.title containsString:@"2 of 3"]);
+    puts("PASS microphone first, then automatic access guide with no capture before both grants");
+    SetupIcon *tile=_accessGuide.tile;
+    assert(NSWidth(tile.frame)>220 && NSHeight(tile.frame)>100);
+    for (NSView *child in tile.subviews)
+        assert([tile hitTest:NSMakePoint(NSMidX(child.frame)+NSMinX(tile.frame),NSMidY(child.frame)+NSMinY(tile.frame))]==tile);
+    NSDraggingItem *item=[tile appItemAt:NSMakePoint(50,50)];
+    NSPasteboardItem *file=(NSPasteboardItem *)item.item;
+    assert([[file stringForType:NSPasteboardTypeFileURL] isEqual:NSBundle.mainBundle.bundleURL.absoluteString]);
+    assert([[file stringForType:NSPasteboardTypeURL] isEqual:NSBundle.mainBundle.bundleURL.absoluteString]);
+    [tile finishDrop:NSDragOperationNone];
+    assert([tile.hint.stringValue containsString:@"Click +"]);
+    [_accessGuide close];
+    [self showPanel];
+    assert(_stepSettings.hidden && [_stepAction.title isEqual:@"Open Settings"]);
+    assert(_stepAction.action==@selector(stepPrivacy:));
+    assert(NSHeight(_panel.frame)>310);
+    NSRect header=[_pauseSwitch convertRect:_pauseSwitch.bounds toView:_panel.contentView];
+    NSRect help=[_nextStep convertRect:_nextStep.bounds toView:_panel.contentView];
+    assert(NSMinY(header)>NSMaxY(help));
+    openedPane=nil;[_stepAction performClick:nil];
+    assert(accessPrompts==1 && [openedPane isEqual:@"Accessibility"] && _accessGuide.visible);
+    ax=true;voiceState=MicState::unknown;[self refresh];voiceState=MicState::idle;
+    assert(!_listener && !frames && !_accessGuide.visible);
     [self refresh];drain();[self refresh];drain();[self refresh];
-    // The panel replaces the old completion alert.
     assert(prompts==4 && guides==2 && frames==4 && !_settingUp && !attempts && !_listener);
     assert(neural::loadProfile(@"Hey Skydive").size()==3 && neural::loadProfile(@"Other").empty());
     assert(_profileJustSaved && ![self needsSetupRecovery]);
@@ -171,22 +200,15 @@
     CGFloat top=NSMaxY(_panel.frame);
     [self applicationShouldHandleReopen:NSApp hasVisibleWindows:YES];
     assert(_panel.visible && !_panel.fading);
-    chat=true;[self refresh];assert(!_listener);
-    assert(!_stepIcon.hidden && _stepSettings.action==@selector(stepPrivacy:));
-    assert(_stepAction.action==@selector(requestControl:) && !accessPrompts);
-    [_stepAction performClick:nil];assert(accessPrompts==1);
-    assert(NSHeight(_panel.frame)>310);
-    NSRect header=[_pauseSwitch convertRect:_pauseSwitch.bounds toView:_panel.contentView];
-    NSRect help=[_nextStep convertRect:_nextStep.bounds toView:_panel.contentView];
-    assert(NSMinY(header)>NSMaxY(help));
-    ax=true;[self refresh];drain();[self refresh];assert(_listener);
+    chat=true;[self refresh];drain();[self refresh];assert(_listener);
+    puts("PASS native drag data, rejected drop fallback and repeat Settings without a second prompt");
     assert(_nextStep.hidden && _panel.visible && NSHeight(_panel.frame)==310 && NSMaxY(_panel.frame)==top);
     assert([_summary.caption.stringValue isEqual:@"Listening"]);
     [_panel close];
     [self applicationShouldHandleReopen:NSApp hasVisibleWindows:NO];
     assert(_panel.visible && !_panel.fading);
     puts("PASS automatic panel, microphone, ChatGPT, scoped access, compact listening and reopen");
-    puts("PASS one-click training with ChatGPT closed, four samples, then normal ChatGPT and Accessibility checks");
+    puts("PASS access before training, automatic speaking prompts and four samples with ChatGPT closed");
     reset();[self reviewSetupShowingPanel:YES];[self refresh];drain();[self refresh];
     assert(prompts==5 && ![prefs() boolForKey:@"VoiceSetupPending"]);
     accept=NO;
@@ -200,6 +222,8 @@
     [self pause:nil];drain();
     chat=false;ax=false;
     [self voiceSetup:nil];drain();[self refresh];drain();
+    assert(_accessGuide.visible && !_listener);
+    ax=true;[self refresh];drain();[self refresh];drain();
     assert([prefs() boolForKey:@"Paused"] && !_listener && _panel.visible);
     assert(neural::loadProfile(@"Hey Skydive").size()==3);
     puts("PASS cancelling retraining keeps the old profile and restores pause");

@@ -66,6 +66,12 @@
 }
 - (void)panelLogin:(id)sender { [self login:sender]; [self updatePanel]; }
 - (void)windowWillClose:(NSNotification *)note {
+    if (note.object==_accessGuide && _guidedSetupAccess && !skydiveAccess()) {
+        // A dismissed guide can be reopened without restarting setup.
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if ([prefs() boolForKey:@"VoiceSetupRequested"] && !skydiveAccess()) [self showPanel];
+        });
+    }
     if (note.object!=_panel) return;
     _guidingAccess=NO;
     _profileJustSaved=NO;
@@ -143,6 +149,15 @@
     _panel.contentView=host;
     NSRect actual=_panel.frame;
     _panel.originInPanel=NSMakePoint(NSMidX(anchor)-NSMinX(actual),NSHeight(actual));
+    // Keep the glass rim and backdrop inside a single round outline, even
+    // while the layer tree is being scaled or resized for a permission row.
+    NSView *clip=[[NSView alloc] initWithFrame:bounds];
+    clip.wantsLayer=YES;
+    clip.layer.cornerRadius=30;
+    clip.layer.cornerCurve=kCACornerCurveCircular;
+    clip.layer.masksToBounds=YES;
+    clip.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
+    [host addSubview:clip];
     NSView *v=[[NSView alloc] initWithFrame:bounds];
     v.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
     if (@available(macOS 26.0,*)) {
@@ -150,7 +165,7 @@
         glass.style=NSGlassEffectViewStyleRegular;
         glass.cornerRadius=30;
         glass.contentView=v;
-        glass.wantsLayer=YES; [host addSubview:glass]; _panel.surface=glass;
+        glass.wantsLayer=YES; [clip addSubview:glass]; _panel.surface=glass;
     } else {
         NSVisualEffectView *base=[[NSVisualEffectView alloc] initWithFrame:bounds];
         base.material=NSVisualEffectMaterialPopover;
@@ -161,7 +176,7 @@
         base.layer.cornerCurve=kCACornerCurveContinuous;
         base.layer.masksToBounds=YES;
         [base addSubview:v];
-        [host addSubview:base]; _panel.surface=base;
+        [clip addSubview:base]; _panel.surface=base;
     }
     _panel.surface.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
     auto capsule=^(NSButton *button, NSRect frame) {
@@ -228,6 +243,7 @@
     _spokenPreview.textColor=NSColor.secondaryLabelColor;
     _spokenPreview.alignment=NSTextAlignmentRight;
     _spokenPreview.lineBreakMode=NSLineBreakByTruncatingMiddle;
+    rule(145);
     NSArray *names=@[@"Wake word",@"Sensitivity",@"Microphone"];
     NSMutableArray *values=[NSMutableArray array];
     for (NSInteger i=0;i<3;i++) {

@@ -1,12 +1,13 @@
 // Opening from Finder or completing setup must never toggle the panel closed.
 - (void)showPanel {
-    if (_settingUp || NSApp.modalWindow) return;
+    if (_settingUp || NSApp.modalWindow || _accessGuide.visible) return;
     if (!_panel.visible) [self handleStatusEvent:nil];
     else if (_panel.fading) [_panel fadeIn];
     else [_panel orderFront:nil];
 }
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible {
     if (NSApp.modalWindow) [NSApp.modalWindow makeKeyAndOrderFront:nil];
+    else if (_accessGuide.visible) [_accessGuide orderFrontRegardless];
     else [self showPanel];
     return YES;
 }
@@ -43,10 +44,6 @@
             });
         }];
 }
-- (void)requestControl:(id)sender {
-    _guidingAccess=YES;
-    skydiveAccess(YES);
-}
 - (void)stepPrivacy:(id)sender {
     NSMenuItem *item=[NSMenuItem new];
     item.representedObject=[_status isEqual:@"Allow Microphone access"] ? @"Microphone" : @"Accessibility";
@@ -56,6 +53,7 @@
     _showRecovery=NO;
     [prefs() setBool:YES forKey:@"VoiceSetupReviewedV2"];
     if (sender==_stepAction) {
+        _guidedSetupAccess=NO;
         [prefs() setBool:YES forKey:@"VoiceSetupPending"];
         [prefs() setBool:YES forKey:@"VoiceSetupRequested"];
     }
@@ -74,13 +72,17 @@
         CGFloat delta=NSHeight(_nextStep.frame)*(visible?1:-1);
         frame.size.height+=delta;
         frame.origin.y-=delta;
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
         [_panel setFrame:frame display:NO];
+        [_panel.contentView layoutSubtreeIfNeeded];
+        [CATransaction commit];
+        [_panel invalidateShadow];
         _panel.originInPanel=NSMakePoint(_panel.originInPanel.x,NSHeight(frame));
     }
     if (!visible) return;
-    _stepSettings.hidden=!recover && !control;
-    _stepIcon.hidden=recover || !control;
-    _stepHelp.frame=NSMakeRect(_stepIcon.hidden?23:77,48,_stepIcon.hidden?310:256,42);
+    _stepSettings.hidden=!recover;
+    _stepAction.frame=NSMakeRect(22,11,recover?151:312,32);
     if (recover) {
         _stepTitle.stringValue=@"No voice profile saved";
         _stepHelp.stringValue=@"Try the four voice prompts again, or keep using the built-in detector.";
@@ -88,17 +90,15 @@
         _stepSettings.title=@"Use Built-In";
         _stepSettings.action=_stepAction.action=@selector(recoverSetup:);
     } else if (mic) {
-        _stepTitle.stringValue=@"Allow microphone access";
+        _stepTitle.stringValue=[prefs() boolForKey:@"VoiceSetupRequested"] ? @"1 of 3  ·  Allow microphone access" : @"Allow microphone access";
         _stepHelp.stringValue=@"Turn on Hey Skydive in Microphone. Setup continues when access is allowed.";
         _stepAction.title=@"Open Microphone";
         _stepAction.action=@selector(stepPrivacy:);
     } else if (control) {
-        _stepTitle.stringValue=@"Let Hey Skydive select Start Voice";
-        _stepHelp.stringValue=@"In Settings, turn on Hey Skydive. If it’s missing, drag this icon to the list.";
-        _stepAction.title=@"Allow Control";
-        _stepAction.action=@selector(requestControl:);
-        _stepSettings.title=@"Open Settings";
-        _stepSettings.action=@selector(stepPrivacy:);
+        _stepTitle.stringValue=[prefs() boolForKey:@"VoiceSetupRequested"] ? @"2 of 3  ·  Allow access to Skydive" : @"Allow access to Skydive";
+        _stepHelp.stringValue=@"Hey Skydive needs permission to click Start Voice. A guide will open beside Settings.";
+        _stepAction.title=@"Open Settings";
+        _stepAction.action=@selector(stepPrivacy:);
     } else {
         _stepTitle.stringValue=_profileJustSaved ? @"Voice profile saved" : @"Open ChatGPT to listen";
         _stepHelp.stringValue=@"Keep ChatGPT open. If this is your first time using Skydive, start and stop voice there once.";
@@ -115,23 +115,22 @@
     _stepTitle.font=[NSFont systemFontOfSize:14 weight:NSFontWeightSemibold];
     [_nextStep addSubview:_stepTitle];
     _stepHelp=[NSTextField wrappingLabelWithString:@""];
+    _stepHelp.frame=NSMakeRect(23,49,310,40);
     _stepHelp.font=[NSFont systemFontOfSize:12];
     _stepHelp.textColor=NSColor.labelColor;
     [_nextStep addSubview:_stepHelp];
-    _stepIcon=[[SetupIcon alloc] initWithFrame:NSMakeRect(20,46,48,48)];
-    _stepIcon.image=NSApp.applicationIconImage;
-    _stepIcon.imageScaling=NSImageScaleProportionallyUpOrDown;
-    _stepIcon.toolTip=@"Drag Hey Skydive into the permissions list";
-    [_stepIcon setAccessibilityLabel:_stepIcon.toolTip];
-    [_nextStep addSubview:_stepIcon];
-    _stepAction=[NSButton buttonWithTitle:@"" target:self action:NULL];
-    _stepAction.cell=[[SetupButtonCell alloc] initTextCell:@""];
-    _stepAction.target=self;
-    _stepAction.frame=NSMakeRect(22,11,160,29);
-    [_nextStep addSubview:_stepAction];
-    _stepSettings=[NSButton buttonWithTitle:@"" target:self action:NULL];
-    _stepSettings.frame=NSMakeRect(190,9,144,32);
-    [_nextStep addSubview:_stepSettings];
+    auto actionButton=^(BOOL secondary){
+        NSButton *button=[NSButton buttonWithTitle:@"" target:self action:NULL];
+        SetupButtonCell *cell=[[SetupButtonCell alloc] initTextCell:@""];
+        cell.secondary=secondary;
+        button.cell=cell;
+        button.target=self;
+        [_nextStep addSubview:button];
+        return button;
+    };
+    _stepAction=actionButton(NO);
+    _stepSettings=actionButton(YES);
+    _stepSettings.frame=NSMakeRect(183,11,151,32);
     NSBox *line=[[NSBox alloc] initWithFrame:NSMakeRect(22,0,312,1)];
     line.boxType=NSBoxSeparator;
     [_nextStep addSubview:line];

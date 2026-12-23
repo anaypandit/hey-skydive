@@ -37,7 +37,11 @@ The script fetches pinned dependencies over HTTPS, checks their SHA-256 hashes, 
 
 ## Set up your voice
 
-Click **Set Up My Voice** and allow **Microphone**. If Skydive voice is already active, stop it. The speaking prompts begin automatically, even if ChatGPT is closed. Say the phrase three times, then once more to test it.
+Click **Start Setup**. If Skydive voice is active, stop it first.
+
+1. Allow **Microphone**.
+2. The app opens System Settings and a floating guide if it needs permission to control Skydive. Drag the blue tile into the list and enable Hey Skydive. If you close the guide, use **Open Settings** in the panel to reopen it.
+3. Once both permissions are in place, the guide closes and Voice Setup starts automatically, even if ChatGPT is closed. Say the phrase three times, then once more to test it.
 
 **Keep Paused** leaves the helper off. **Skip for Now** during training uses the generic detector. Click the blue mic beside the power icon to start later. An existing profile stays on your Mac when you update.
 
@@ -45,8 +49,10 @@ After the test, the menu bar panel opens automatically. Open the app again from 
 
 - **Open Microphone** takes you to the permission switch for Hey Skydive. Turn it on to continue.
 - **Open ChatGPT** launches the desktop app. Leave it running.
-- **Allow Control** requests permission to select Start Voice in Skydive. On macOS 27.3 or later the app requests access to Skydive alone. On older systems the permission may cover other apps.
-- **Open Settings** opens the Accessibility list, called **System & App Protection Override** on newer Macs. Enable Hey Skydive. If missing, drag the app icon next to the instructions into the list or use **+** to select the installed copy. If an old entry no longer works after an update, remove that entry and add the new copy.
+- **Open Settings** requests access and opens the Accessibility list, called **System & App Protection Override** on newer Macs. The floating guide stays visible while you work in Settings. Drag anywhere on the blue tile into the list. If Hey Skydive is listed, turn it on.
+- **Prefer clicking?** Click **+** and select **Hey Skydive** under **Recently Requested** if offered. Otherwise, use **Choose App…** to add Hey Skydive from Applications. If an old entry no longer works after an update, remove that entry and add the new copy.
+
+On macOS 27.3 or later, this build requests control of Skydive alone. When macOS offers **Choose Apps**, select **Skydive**. [Apple explains how to limit access to specific apps](https://support.apple.com/en-us/149699). Older systems may offer only broader access.
 
 macOS may ask you to confirm or reopen the app. Wait for **Listening** before saying your phrase. **Open at login** is optional.
 
@@ -66,7 +72,7 @@ To uninstall, choose **Forget Voice** if you have a profile, disable **Open at L
 
 The helper processes microphone buffers in memory using [openWakeWord](https://github.com/dscripka/openWakeWord) speech features for enrolled phrases. Other phrases use [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/kws/index.html). It doesn't save audio, transcribe conversations, send audio over the network or read screen contents. Preferences such as the selected microphone and phrase are stored on this Mac. ChatGPT handles the session after activation under its own settings and data policies.
 
-Accessibility is a broad system permission. This helper uses it to read Skydive’s Session menu and relevant button labels and invoke a voice-start action. It checks ChatGPT, the login session, current input device and permissions first. Wake detection pauses when ChatGPT closes or the session locks or sleeps. When you choose Set Up My Voice, training uses the mic independently of ChatGPT and Accessibility. It cannot start Skydive during training.
+Accessibility is a broad system permission. This helper uses it to read Skydive’s Session menu and relevant button labels and invoke a voice-start action. It checks ChatGPT, the login session, current input device and permissions first. Wake detection pauses when ChatGPT closes or the session locks or sleeps. Training requires both permissions but can run while ChatGPT is closed. It cannot start Skydive during training.
 
 [Core Audio activity](../Sources/SkydiveState.h) indicates an active input stream. It cannot prove whether Skydive is interpreting particular speech. The helper checks Skydive and its agent separately from other apps. macOS can attribute a stream to a shared system service, so the helper also uses Skydive’s own Session menu and named buttons. If an audio query fails, it waits. It never treats another app’s use of the mic as evidence that Skydive is listening. A text-only task with the mic off can still be switched to voice. If an update changes the process identifier, labels or audio behavior, the handoff may fail. There is no automatic timeout that mutes a voice session.
 

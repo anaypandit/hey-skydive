@@ -69,6 +69,10 @@
     NSCAssert([_spokenPreview.toolTip isEqual:wake::phrase(prefs())],@"preview matches listener");
     NSRect hey=[_heySwitch convertRect:_heySwitch.bounds toView:_panel.surface];
     NSCAssert(NSMinY(hey)>140 && NSMaxY(hey)<188 && NSMaxX(_spokenPreview.frame)<NSMinX(hey),@"prefix row fits");
+    BOOL divider=NO;
+    for (NSView *part in views)
+        if ([part isKindOfClass:NSBox.class] && NSEqualRects(part.frame,NSMakeRect(22,145,312,1))) divider=YES;
+    NSCAssert(divider,@"separator between Require Hey and Sensitivity");
     NSPoint switchPoint=[_heySwitch convertPoint:NSMakePoint(NSMidX(_heySwitch.bounds),NSMidY(_heySwitch.bounds)) toView:_panel.contentView];
     NSView *switchHit=[_panel.contentView hitTest:switchPoint];
     NSCAssert(switchHit==_heySwitch || [switchHit isDescendantOf:_heySwitch],@"switch receives clicks");
@@ -96,7 +100,9 @@
     NSCAssert(_panel.reduceMotion || (size()>.045 && size()<1),@"grows");
     NSCAssert(_panel.originInPanel.y<=NSHeight(_panel.frame),@"origin stays within host");
     NSCAssert(NSHeight(_panel.surface.frame)==310 && NSWidth(_panel.surface.frame)==356,@"glass layout preserved");
-    NSCAssert(_panel.surface.layer.superlayer==_panel.contentView.layer,@"glass is animated");
+    CALayer *clip=_panel.surface.superview.layer;
+    NSCAssert(clip.masksToBounds && clip.cornerRadius==30 && clip.superlayer==_panel.contentView.layer,@"rounded clipping follows the glass animation");
+    NSCAssert(NSEqualRects(clip.bounds,_panel.surface.frame),@"no overdraw at top and bottom");
     press();pump(.25); NSCAssert(!_panel.visible,@"close while appearing");
     press();pump(.40);press();pump(.08);
     CGFloat alpha=_panel.alphaValue, closingScale=size();

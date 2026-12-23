@@ -8,17 +8,18 @@
 - (void)showSetupWelcome:(BOOL)saved {
     if (_settingUp) return;
     _showRecovery=NO;
+    _guidedSetupAccess=NO;
     _settingUp=YES;
     [_panel close];
     NSAlert *setup=[NSAlert new];
     NSString *phrase=wake::phrase(prefs());
     BOOL paused=[prefs() boolForKey:@"Paused"];
-    setup.messageText=saved ? @"Turn on your wake phrase?" : @"Set up your voice";
+    setup.messageText=saved ? @"Turn on your wake phrase?" : @"Set up Hey Skydive";
     NSString *purpose=[NSString stringWithFormat:@"Say “%@” to start Skydive voice hands-free.",phrase];
     NSString *steps=saved ? @"Your saved voice profile will stay on this Mac." :
-        @"Allow the mic, then follow the prompts. Your Mac saves sound patterns, never recordings.";
+        @"1. Allow the microphone.\n2. Allow control of Skydive.\n3. Say your phrase four times.\n\nYour Mac saves sound patterns, never recordings.";
     setup.informativeText=[NSString stringWithFormat:@"%@\n\n%@\n\nThis Mac listens for the phrase while ChatGPT is open. Anyone nearby can trigger it.",purpose,steps];
-    NSButton *primary=[setup addButtonWithTitle:saved ? @"Turn On Wake Phrase" : @"Set Up My Voice"];
+    NSButton *primary=[setup addButtonWithTitle:saved ? @"Turn On Wake Phrase" : @"Start Setup"];
     NSButtonCell *cell=[[SetupButtonCell alloc] initTextCell:primary.title];
     cell.action=primary.action;
     cell.target=primary.target;
@@ -71,6 +72,7 @@
             [NSApp presentError:error];
     } else if(response==NSAlertFirstButtonReturn) {
         _settingUp=NO;
+        _guidedSetupAccess=NO;
         [prefs() setBool:YES forKey:@"VoiceSetupRequested"];
         [self refresh];
         if ([prefs() boolForKey:@"VoiceSetupRequested"]) [self showPanel];
@@ -105,7 +107,7 @@
     }
     NSAlert *guide=[NSAlert new];
     guide.messageText=[NSString stringWithFormat:@"Say “%@”",phrase];
-    guide.informativeText=@"Speak naturally. Pause for a second after each try. Skydive will stay off during setup.";
+    guide.informativeText=@"Step 3 of 3  ·  Voice Setup\n\nSpeak naturally and pause for a second after each try. Skydive will stay off during setup.";
     [guide addButtonWithTitle:firstRun ? @"Skip for Now" : @"Cancel"].keyEquivalent=@"\e";
     NSView *progress=[[NSView alloc] initWithFrame:NSMakeRect(0,0,300,50)];
     NSTextField *label=[NSTextField labelWithString:@"Listening for example 1 of 3"];

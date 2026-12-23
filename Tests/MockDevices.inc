@@ -8,6 +8,8 @@ static double now(){return clockTime;}
 static bool unlockedConsole(){return desktop;}
 static bool chatOpen(){return chat;}
 static bool lidClosed(){return closed;}
+static NSString *openedPane;
+static BOOL openPrivacyPane(NSString *name) { openedPane=name; return YES; }
 static int accessPrompts=0;
 static BOOL skydiveAccess(BOOL prompt=NO) {
     if (prompt) ++accessPrompts;

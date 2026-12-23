@@ -16,6 +16,7 @@ open(stage+"/TestStore.h","w").write(store)
 s=s.replace("VoiceProfile.h","TestStore.h")
 s=s[:s.index('static NSUserDefaults *prefs')]+'#include "MockDevices.inc"\n'+s[s.index("static BOOL internalMic"):]
 s=s.replace('#import "SkydiveAccess.h"','')
+s=s[:s.index('static BOOL openPrivacyPane')] + s[s.index('#include "SetupIcon.inc"'):]
 s=s.replace('[AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeAudio]','(id)systemMic').replace('[AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]','(micPermission ? AVAuthorizationStatusAuthorized : AVAuthorizationStatusDenied)')
 s=s.replace('#import "SpeakerInput.h"','static bool onSpeakers=false; static BOOL speakerRoute(AVCaptureDevice *d){return onSpeakers;}')
 s=s.replace('skydiveMic()', 'voiceState')

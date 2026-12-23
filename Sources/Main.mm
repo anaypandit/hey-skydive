@@ -76,6 +76,11 @@ static NSURL *chatURL() {
     return nil;
 }
 
+static BOOL openPrivacyPane(NSString *name) {
+    NSString *url=[@"x-apple.systempreferences:com.apple.preference.security?Privacy_" stringByAppendingString:name];
+    return [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:url]];
+}
+
 #include "SetupIcon.inc"
 #include "ListeningBadge.inc"
 
@@ -171,15 +176,18 @@ static NSURL *chatURL() {
 
 // Keep the primary action blue even when the user has a different macOS accent.
 @interface SetupButtonCell : NSButtonCell
+@property(nonatomic) BOOL secondary;
 @end
 
 @implementation SetupButtonCell
 - (void)drawWithFrame:(NSRect)frame inView:(NSView *)view {
     CGFloat radius=NSHeight(frame)*.5;
-    [(self.highlighted ? [NSColor colorWithSRGBRed:.0 green:.28 blue:.69 alpha:1] :
-                         [NSColor colorWithSRGBRed:.02 green:.39 blue:.87 alpha:1]) setFill];
+    NSColor *fill=self.secondary ? [NSColor.labelColor colorWithAlphaComponent:self.highlighted ? .18 : .09] :
+        (self.highlighted ? [NSColor colorWithSRGBRed:.0 green:.28 blue:.69 alpha:1] :
+                         [NSColor colorWithSRGBRed:.02 green:.39 blue:.87 alpha:1]);
+    [fill setFill];
     [[NSBezierPath bezierPathWithRoundedRect:frame xRadius:radius yRadius:radius] fill];
-    NSDictionary *style=@{NSForegroundColorAttributeName:NSColor.whiteColor,
+    NSDictionary *style=@{NSForegroundColorAttributeName:self.secondary ? NSColor.labelColor : NSColor.whiteColor,
         NSFontAttributeName:[NSFont systemFontOfSize:13 weight:NSFontWeightSemibold]};
     NSSize size=[self.title sizeWithAttributes:style];
     [self.title drawAtPoint:NSMakePoint(NSMidX(frame)-size.width/2, NSMidY(frame)-size.height/2) withAttributes:style];
@@ -212,7 +220,8 @@ static NSURL *chatURL() {
     NSView *_nextStep;
     NSTextField *_stepTitle, *_stepHelp;
     NSButton *_stepAction, *_stepSettings;
-    SetupIcon *_stepIcon;
+    AccessGuide *_accessGuide;
+    BOOL _requestedControl, _guidedSetupAccess;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
@@ -293,7 +302,9 @@ static NSURL *chatURL() {
     [prefs() setBool:YES forKey:@"ReviewedSetup"];
     if (!showPanel)
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{
-            if ([prefs() boolForKey:@"VoiceSetupRequested"]) [self showPanel];
+            if ([prefs() boolForKey:@"VoiceSetupRequested"] && !self->_accessGuide.visible &&
+                ![self->_status isEqual:@"Starting microphone…"] && ![self->_status isEqual:@"Allow Microphone access"])
+                [self showPanel];
         });
 }
 
@@ -342,7 +353,8 @@ static NSURL *chatURL() {
     BOOL training = _recordingExamples || [prefs() boolForKey:@"VoiceSetupRequested"];
     if (!training && [prefs() boolForKey:@"Paused"]) return [self idle:@"Paused"];
     if (_locked || _asleep || _inactive || !unlockedConsole()) return [self idle:@"Waiting for unlock"];
-    // Only explicit voice training can use the mic without ChatGPT or Accessibility.
+    // Both permissions precede capture. Only deliberate setup can train
+    // while ChatGPT is closed. A blocked step never starts the listener.
     AVAuthorizationStatus mic = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
     if (mic != AVAuthorizationStatusAuthorized) {
         [self idle:@"Allow Microphone access"];
@@ -357,16 +369,26 @@ static NSURL *chatURL() {
         }
         return;
     }
+    BOOL trusted=skydiveAccess();
+    if (trusted && _accessGuide.visible && !_accessGuide.tile.dragging) {
+        [_accessGuide close];
+        if (!training) [self showPanel];
+    }
     if (!training && !chatOpen()) return [self idle:@"Waiting for ChatGPT"];
-    BOOL trusted = skydiveAccess();
-    if (!training && !trusted) {
+    if (!trusted) {
         BOOL justOpened=[_status isEqual:@"Waiting for ChatGPT"];
         [self idle:@"Allow Accessibility access"];
-        if (justOpened) [self showPanel];
+        if (training && !_settingUp && !_guidedSetupAccess && !NSApp.modalWindow) {
+            // Opening Settings can send a workspace notification synchronously.
+            // Mark the step first to avoid opening it again on every poll.
+            _guidedSetupAccess=YES;
+            [self stepPrivacy:nil];
+        } else if (justOpened) [self showPanel];
         return;
     }
+    _guidedSetupAccess=NO;
     if (_voice.pending) return [self show:@"Checking Skydive voice…" listening:NO];
-    MicState state = trusted ? [_voice readState] : skydiveMic();
+    MicState state = [_voice readState];
     if (_diagnostics && ![_voice.diagnostic isEqualToString:[prefs() stringForKey:@"VoiceCheck"]])
         [prefs() setObject:_voice.diagnostic forKey:@"VoiceCheck"];
     switch (state) {
@@ -536,19 +558,49 @@ static NSURL *chatURL() {
 }
 
 - (void)privacy:(NSMenuItem *)item {
-    _guidingAccess=YES;
-    [self showPanel];
-    NSString *url = [@"x-apple.systempreferences:com.apple.preference.security?Privacy_" stringByAppendingString:item.representedObject];
-    if (![NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:url]]) {
+    NSString *pane=item.representedObject;
+    BOOL control=[pane isEqual:@"Accessibility"];
+    if (control) {
+        if (skydiveAccess()) { [self refresh]; [self showPanel]; return; }
+        [_panel close];
+        // Request once so the helper can appear in Recently Requested.
+        // macOS may suppress the prompt, so always open the pane as well.
+        if (!_requestedControl) {
+            _requestedControl=YES;
+            skydiveAccess(YES);
+        }
+    } else {
+        _guidingAccess=YES;
+        [self showPanel];
+    }
+    if (!openPrivacyPane(pane)) {
         _guidingAccess=NO;
-        [self explainSettings:item.representedObject];
+        [self explainSettings:pane];
+        return;
+    }
+    if (control) {
+        if (!_accessGuide.visible) _accessGuide=[AccessGuide new];
+        _accessGuide.delegate=self;
+        _accessGuide.title=[prefs() boolForKey:@"VoiceSetupRequested"] ? @"Hey Skydive  ·  Step 2 of 3" : @"Hey Skydive";
+        [_accessGuide placeBeside:settingsFrame()];
+        [_accessGuide orderFrontRegardless];
+        // Wait for a cold launch of System Settings before aligning the guide.
+        AccessGuide *guide=_accessGuide;
+        NSRect initial=guide.frame;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,750*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+            if (guide.visible && !guide.tile.dragging && NSEqualRects(initial,guide.frame))
+                [guide placeBeside:settingsFrame()];
+        });
     }
 }
 
 - (void)pause:(id)sender {
     [prefs() setBool:![prefs() boolForKey:@"Paused"] forKey:@"Paused"];
-    if ([prefs() boolForKey:@"Paused"]) [prefs() removeObjectForKey:@"VoiceSetupRequested"];
-    else [self reviewSetupShowingPanel:YES];
+    if ([prefs() boolForKey:@"Paused"]) {
+        [prefs() removeObjectForKey:@"VoiceSetupRequested"];
+        _guidedSetupAccess=NO;
+        [_accessGuide close];
+    } else [self reviewSetupShowingPanel:YES];
     [self refresh];
 }
 

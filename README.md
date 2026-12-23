@@ -44,25 +44,23 @@ When the welcome screen appears, you can eject the installer.
 
 ## Voice Setup
 
-Click the blue **Set Up My Voice** button and allow **Microphone**. The first prompt appears automatically. You can do this with ChatGPT closed. If Skydive voice is already running, stop it first.
+Click **Start Setup**. Hey Skydive checks both permissions before it starts listening. If you already granted one, it skips that step.
 
-<p align="center"><img src="docs/images/welcome.png" width="39%" alt="First launch with the blue Set Up My Voice button above Keep Paused"> <img src="docs/images/setup.png" width="48%" alt="The first prompt asks you to say Hey Skydive"></p>
+1. **Microphone** — Click **Allow** when macOS asks.
+2. **Accessibility** — System Settings opens with a small guide beside it. Drag the blue **Hey Skydive** tile into the list and turn it on. If it’s already in the list, just turn it on. If macOS asks which app to control, choose **Skydive** only.
+3. **Voice Setup** — The guide closes and the speaking prompts start automatically. Say **“Hey Skydive”** three times, pausing for a second between tries. Say it once more to test it.
 
-1. Say **“Hey Skydive”** three times, pausing about a second between tries.
-2. When the prompt changes, say it **once more** to test it.
+<p align="center"><img src="docs/images/welcome.png" width="39%" alt="The three setup steps and blue Start Setup button"> <img src="docs/images/access-guide.png" width="40%" alt="Floating guide with a draggable Hey Skydive tile and a plus button alternative"></p>
+
+**Prefer clicking?** Click **+** in Settings and pick **Hey Skydive** under **Recently Requested**. If it’s missing, choose the app from Applications. If you close the guide, click **Open Settings** in the menu bar panel to bring it back.
+
+<p align="center"><img src="docs/images/ready.png" width="43%" alt="The menu bar panel can reopen Settings at step two"> <img src="docs/images/setup.png" width="46%" alt="The first speaking prompt after both permissions are granted"></p>
 
 <p align="center"><img src="docs/images/training.png" width="45%" alt="Listening for the third example"> <img src="docs/images/verify.png" width="45%" alt="The fourth attempt checks your pronunciation"></p>
 
 ### Start Skydive hands-free
 
-The menu bar panel opens automatically after Voice Setup. Follow the buttons it shows.
-
-1. Click **Open ChatGPT** if it’s closed. New to [Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows)? Start and stop voice there once. Leave ChatGPT open with English controls.
-2. Click **Allow Control** so Hey Skydive can select **Start Voice**. Choose only Skydive if macOS offers a choice.
-3. If you still see **Accessibility**, click **Open Settings**. Turn on **Hey Skydive**. If it’s missing, drag the little app icon beside the instructions into the list, or click **+** and select Hey Skydive in Applications.
-4. When the panel shows **Listening**, say **“Hey Skydive”**.
-
-<p align="center"><img src="docs/images/ready.png" width="390" alt="Menu bar panel with a draggable Hey Skydive icon, Allow Control and Open Settings"></p>
+The menu bar panel opens automatically after Voice Setup. Click **Open ChatGPT** if it’s closed. New to [Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows)? Start and stop voice there once. Leave ChatGPT open with English controls. When the panel shows **Listening**, say **“Hey Skydive”**.
 
 **No voice profile saved?** Click **Set Up My Voice** to retry, or **Use Built-In** to skip training. Opening the app again brings the panel back.
 
