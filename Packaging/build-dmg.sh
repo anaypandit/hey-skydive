@@ -46,4 +46,5 @@ hdiutil detach "$mount" -quiet
 mounted=0
 mv "$image" "$out"
 cp "$stage/download-mac.png" .build/download-mac.png
+cp "$stage/open-anyway.png" .build/open-anyway.png
 shasum -a 256 "$out"

@@ -10,6 +10,8 @@ Start ChatGPT’s Skydive voice with **“Hey Skydive”** or a phrase of your o
 
 <sub>Apple silicon · macOS 26 or later · Requires ChatGPT with Skydive</sub>
 
+Mac blocked the app? [Find Open Anyway](#if-macos-blocks-the-app)
+
 [Get started](#get-started) · [Choose a phrase](#choose-a-wake-phrase) · [Release notes](https://github.com/anaypandit/hey-skydive/releases/latest)
 
 <img src="docs/images/listening.png" width="48%" alt="Skydive with Require Hey on. Say Hey Skydive."> <img src="docs/images/custom-panel.png" width="48%" alt="Custom word Nova with Require Hey off and a Bluetooth headset selected">
@@ -23,11 +25,26 @@ Leave ChatGPT open. If you close the Skydive window, Hey Skydive will try to reo
 ## Get started
 
 1. [Download Hey Skydive](https://github.com/anaypandit/hey-skydive/releases/latest/download/Hey-Skydive.dmg) and double-click **Hey-Skydive.dmg**.
-2. Drag **Hey Skydive** onto **Applications** in the window that opens. Eject the disk image.
-3. Open [Skydive in ChatGPT](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows). Start voice once, then stop it. Leave ChatGPT open with English controls.
-4. Open **Hey Skydive** from Applications and choose **Enable Listening**. Look for the outlined cursor in the menu bar.
+2. Drag **Hey Skydive** onto **Applications**. When the copy finishes, eject the disk image.
+3. Open **Hey Skydive** from **Applications**. If the welcome screen appears, [enable listening](#enable-listening).
 
-> **First launch** · This build is ad hoc signed and hasn’t been notarized by Apple. macOS may block it. [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445) explains the warnings. You can also [build from source](#build-from-source).
+### If macOS blocks the app
+
+Apple hasn’t notarized this release. If macOS says it can’t verify **Hey Skydive**, [continue only if you trust the download](https://support.apple.com/en-us/102445).
+
+1. Click **Done** in the warning.
+2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
+3. Next to **Hey Skydive**, click **Open Anyway** and confirm. Use Touch ID or your Mac password if asked.
+
+<img src="docs/images/open-anyway.png" width="540" alt="Example of the Security section. Open Anyway is on the right of the Hey Skydive warning.">
+
+**Can’t see Open Anyway?** Try opening Hey Skydive from Applications again, then return to Privacy & Security.
+
+### Enable listening
+
+Open [Skydive in ChatGPT](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows). Start voice once, then stop it. Leave ChatGPT open with English controls.
+
+In Hey Skydive, choose **Enable Listening**. Look for the outlined cursor in the menu bar.
 
 <p align="center"><img src="docs/images/welcome.png" width="510" alt="First launch with Keep Paused and Enable Listening buttons"></p>
 

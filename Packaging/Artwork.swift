@@ -1,6 +1,6 @@
 import AppKit
 
-// Keep the disk window at 620 × 340 points on both standard and Retina displays.
+// Keep the disk window at 620 × 470 points on both standard and Retina displays.
 // Finder supplies both icons and their labels. Only the instructions are drawn here.
 let target = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 func color(_ rgb: Int, _ opacity: CGFloat = 1) -> NSColor {
@@ -35,22 +35,59 @@ func line(_ points: [NSPoint], weight: CGFloat, ink: NSColor) {
     ink.setStroke()
     path.stroke()
 }
+// Keep the approval steps below Finder's two draggable icons and their labels.
+func firstLaunch() {
+    let box = NSBezierPath(roundedRect: NSRect(x: 26, y: 42, width: 568, height: 162),
+                           xRadius: 18, yRadius: 18)
+    color(0xffffff, 0.82).setFill()
+    box.fill()
+    let ink = color(0x172d4f)
+    let blue = color(0x1255b1)
+    func row(_ parts: [(String, NSFont.Weight)], at y: CGFloat, size: CGFloat,
+             x: CGFloat = 48, tint: NSColor) {
+        let line = NSMutableAttributedString()
+        for (part, weight) in parts {
+            line.append(NSAttributedString(string: part, attributes: [
+                .font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: tint]))
+        }
+        precondition(x + line.size().width <= 580, "First-launch instructions exceed the card")
+        line.draw(at: NSPoint(x: x, y: y - line.size().height/2))
+    }
+    row([("If macOS can’t verify Hey Skydive", .bold)], at: 179, size: 17, tint: ink)
+    row([("Continue only if you trust this download.", .regular)],
+        at: 157, size: 14, tint: color(0x455874))
+    let steps: [[(String, NSFont.Weight)]] = [
+        [("Click ", .regular), ("Done", .semibold), (" in the warning.", .regular)],
+        [("Open ", .regular), ("System Settings → Privacy & Security", .semibold), (".", .regular)],
+        [("Under ", .regular), ("Security", .semibold), (", click ", .regular),
+         ("Open Anyway", .semibold), (" for Hey Skydive and confirm.", .regular)]
+    ]
+    for (index, step) in steps.enumerated() {
+        let y = CGFloat(127 - 29 * index)
+        color(0xe2eeff).setFill()
+        NSBezierPath(ovalIn: NSRect(x: 48, y: y-10, width: 20, height: 20)).fill()
+        text(String(index+1), center: NSPoint(x: 58, y: y), size: 12,
+             weight: .bold, ink: blue)
+        row(step, at: y, size: 14.5, x: 77, tint: ink)
+    }
+}
 for scale in [1, 2] {
-    try png(scale == 1 ? "Install" : "Install@2x", width: 620, height: 340, scale: scale) { rect in
+    try png(scale == 1 ? "Install" : "Install@2x", width: 620, height: 470, scale: scale) { rect in
         NSGradient(starting: color(0xf7fbff), ending: color(0xe0eeff))!.draw(in: rect, angle: -90)
-        for (x, y, rgb) in [(20, 0, 0x95baff), (605, 30, 0x8de9f8), (320, 355, 0xffffff)] {
+        for (x, y, rgb) in [(20, 95, 0x95baff), (605, 120, 0x8de9f8), (320, 485, 0xffffff)] {
             let point = NSPoint(x: x, y: y)
             NSGradient(starting: color(rgb, 0.55), ending: color(rgb, 0))!.draw(
                 fromCenter: point, radius: 0, toCenter: point, radius: 330, options: [])
         }
-        text("Install Hey Skydive", center: NSPoint(x: 310, y: 286), size: 26,
+        text("Install Hey Skydive", center: NSPoint(x: 310, y: 428), size: 26,
              weight: .bold, ink: color(0x132645))
         text("Drag the app to Applications, then open it from there.",
-             center: NSPoint(x: 310, y: 252), size: 15, weight: .regular, ink: color(0x415673))
+             center: NSPoint(x: 310, y: 395), size: 15, weight: .regular, ink: color(0x415673))
         let blue = color(0x2473e5)
-        line([NSPoint(x: 279, y: 151), NSPoint(x: 340, y: 151)], weight: 5, ink: blue)
-        line([NSPoint(x: 324, y: 167), NSPoint(x: 340, y: 151), NSPoint(x: 324, y: 135)],
+        line([NSPoint(x: 279, y: 302), NSPoint(x: 340, y: 302)], weight: 5, ink: blue)
+        line([NSPoint(x: 324, y: 318), NSPoint(x: 340, y: 302), NSPoint(x: 324, y: 286)],
              weight: 5, ink: blue)
+        firstLaunch()
     }
 }
 // A self-contained linked button for the repository's light and dark themes.
@@ -63,4 +100,27 @@ try png("download-mac", width: 226, height: 50, scale: 3) { rect in
     line([NSPoint(x: 23, y: 19), NSPoint(x: 23, y: 15.5), NSPoint(x: 41, y: 15.5),
           NSPoint(x: 41, y: 19)], weight: 2.1, ink: .white)
     text("Download for Mac", center: NSPoint(x: 128, y: 25.5), size: 17.5, weight: .semibold, ink: .white)
+}
+// A small example of the relevant System Settings row, with no account or desktop details.
+try png("open-anyway", width: 540, height: 108, scale: 2) { rect in
+    func fill(_ frame: NSRect, _ radius: CGFloat, _ shade: Int) {
+        color(shade).setFill()
+        NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius).fill()
+    }
+    let ink = color(0x1f2329)
+    fill(rect, 16, 0xf1f2f5)
+    fill(NSRect(x: 14, y: 14, width: 512, height: 50), 11, 0xffffff)
+    let button = NSRect(x: 397, y: 26, width: 115, height: 26)
+    fill(button, 7, 0xeceef2)
+    let outline = NSBezierPath(roundedRect: button.insetBy(dx: -3, dy: -3), xRadius: 10, yRadius: 10)
+    outline.lineWidth = 2
+    color(0x1269ea).setStroke()
+    outline.stroke()
+    text("Open Anyway", center: NSPoint(x: button.midX, y: button.midY), size: 14, weight: .medium, ink: ink)
+    for (label, y, weight) in [("Security", 83, NSFont.Weight.semibold),
+                               ("“Hey Skydive” was blocked to protect your Mac.", 39, .regular)] {
+        let item = NSAttributedString(string: label, attributes: [
+            .font: NSFont.systemFont(ofSize: 14, weight: weight), .foregroundColor: ink])
+        item.draw(at: NSPoint(x: 26, y: CGFloat(y) - item.size().height/2))
+    }
 }
