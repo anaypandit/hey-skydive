@@ -19,6 +19,12 @@ There are no simulated keystrokes. [VoiceControl.mm](../Sources/VoiceControl.mm)
 - The helper matches English control labels. On an unsupported build or another language it may be unable to find Start Voice. If the control is missing, the helper leaves the frontmost app alone.
 - Read [how the microphone and permissions work](#privacy-and-permissions). This app can activate from another voice or a recording. Keep it paused around sensitive conversations.
 
+## Install the Mac app
+
+[Download Hey-Skydive.dmg](https://github.com/anaypandit/hey-skydive/releases/latest/download/Hey-Skydive.dmg) and open it. Drag **Hey Skydive** onto the **Applications** folder in the window. Wait for the copy to finish, eject the disk image and open Hey Skydive from Applications. For an update, quit the helper first and replace the copy you normally use.
+
+The download is ad hoc signed and has no Apple notarization. If macOS blocks the app, read [Apple’s explanation of the warning](https://support.apple.com/en-us/102445) before deciding whether to open it. If you prefer to review and compile the source, follow the steps below.
+
 ## Build from source
 
 Download this repository and open Terminal in the project directory. Install Apple's command line tools with `xcode-select --install` if needed. Inspect [the build script](../build.sh) before running it.
@@ -27,7 +33,7 @@ Download this repository and open Terminal in the project directory. Install App
 ./build.sh --install
 ```
 
-The script fetches pinned dependencies over HTTPS, checks their SHA-256 hashes, builds locally and opens `~/Applications/Hey Skydive.app`. The app is ad hoc signed on your Mac. The prebuilt download also uses an ad hoc signature and has no Apple notarization. You can run `./build.sh` alone to compile without installing or opening anything.
+The script fetches pinned dependencies over HTTPS, checks their SHA-256 hashes, builds locally and opens `~/Applications/Hey Skydive.app`. The app is ad hoc signed on your Mac. You can run `./build.sh` alone to compile without installing or opening anything.
 
 On first launch, choose **Enable Listening** or **Keep Paused**. With ChatGPT running, grant the helper **Microphone** and **Accessibility** in System Settings → Privacy & Security when prompted. Quit and reopen the helper if it still shows a pending permission. An update may require you to remove the previous Hey Skydive entry from Accessibility and add the new copy. **Open at Login** is optional.
 
@@ -52,6 +58,12 @@ The helper processes microphone buffers in memory using [openWakeWord](https://g
 Accessibility is a broad system permission. This helper uses it to read Skydive’s Session menu and relevant button labels and invoke a voice-start action. It checks ChatGPT, the login session, current input device and permissions first. It suspends listening when ChatGPT closes or the session locks or sleeps.
 
 [Core Audio activity](../Sources/SkydiveState.h) indicates an active input stream. It cannot prove whether Skydive is interpreting particular speech. The helper checks Skydive and its agent separately from other apps. macOS can attribute a stream to a shared system service, so the helper also uses Skydive’s own Session menu and named buttons. If an audio query fails, it waits. It never treats another app’s use of the mic as evidence that Skydive is listening. A text-only task with the mic off can still be switched to voice. If an update changes the process identifier, labels or audio behavior, the handoff may fail. There is no automatic timeout that mutes a voice session.
+
+## Package a Mac release
+
+Run `./build.sh` followed by `./Packaging/build-dmg.sh` on an Apple silicon Mac. The second command installs the pinned packaging dependencies in a project virtual environment, builds a read-only disk image and verifies the app on the mounted volume and after copying it. It leaves the original app signature intact.
+
+Attach `.build/Hey-Skydive.dmg` to the matching GitHub release. Keep that filename so the README download button follows the latest release. The optional ZIP can remain available for existing links.
 
 ## Development
 

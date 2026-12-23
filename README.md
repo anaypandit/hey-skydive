@@ -6,7 +6,11 @@
 
 Start ChatGPT’s Skydive voice with **“Hey Skydive”** or a phrase of your own.
 
-**[Download for Apple silicon](https://github.com/anaypandit/hey-skydive/releases/latest)** · [Set up](#get-started) · [Choose a phrase](#choose-a-wake-phrase) · [Build from source](#build-from-source)
+<a href="https://github.com/anaypandit/hey-skydive/releases/latest/download/Hey-Skydive.dmg"><img src="docs/images/download-mac.png" width="226" height="50" alt="Download Hey Skydive for Mac (DMG)"></a>
+
+<sub>Apple silicon · macOS 26 or later · Requires ChatGPT with Skydive</sub>
+
+[Get started](#get-started) · [Choose a phrase](#choose-a-wake-phrase) · [Release notes](https://github.com/anaypandit/hey-skydive/releases/latest)
 
 <img src="docs/images/listening.png" width="48%" alt="Skydive with Require Hey on. Say Hey Skydive."> <img src="docs/images/custom-panel.png" width="48%" alt="Custom word Nova with Require Hey off and a Bluetooth headset selected">
 
@@ -18,17 +22,23 @@ Leave ChatGPT open. If you close the Skydive window, Hey Skydive will try to reo
 
 ## Get started
 
-You’ll need **Apple silicon**, **macOS 26 or later** and the ChatGPT desktop app with [Skydive access](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows) and English controls.
+1. [Download Hey Skydive](https://github.com/anaypandit/hey-skydive/releases/latest/download/Hey-Skydive.dmg) and double-click **Hey-Skydive.dmg**.
+2. Drag **Hey Skydive** onto **Applications** in the window that opens. Eject the disk image.
+3. Open [Skydive in ChatGPT](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows). Start voice once, then stop it. Leave ChatGPT open with English controls.
+4. Open **Hey Skydive** from Applications and choose **Enable Listening**. Look for the outlined cursor in the menu bar.
 
-1. Open Skydive in ChatGPT. Start voice once, then stop it. Leave ChatGPT open.
-2. Download the **[Mac ZIP](https://github.com/anaypandit/hey-skydive/releases/latest)**, unzip it and move **Hey Skydive.app** to Applications.
-3. Open Hey Skydive and click **Enable Listening**. Choose **Keep Paused** if you’d rather set it up later.
+> **First launch** · This build is ad hoc signed and hasn’t been notarized by Apple. macOS may block it. [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445) explains the warnings. You can also [build from source](#build-from-source).
 
 <p align="center"><img src="docs/images/welcome.png" width="510" alt="First launch with Keep Paused and Enable Listening buttons"></p>
 
-Allow **Microphone** so your Mac can listen for the phrase. **Accessibility** lets the app select **Start Voice** in Skydive. If macOS offers a choice, limit control to Skydive.
+Allow **Microphone** so your Mac can listen for the phrase. **Accessibility** lets the app select **Start Voice** in Skydive. If macOS offers a choice, limit control to Skydive. Choose **Keep Paused** to set up later.
 
-> The download is ad hoc signed. Apple hasn’t notarized it, so macOS may block it. You can also [build it yourself](#build-from-source).
+<details>
+<summary>Updating an existing copy?</summary>
+
+Quit Hey Skydive with the power button. Replace the copy in the folder you already use, either Applications or `~/Applications`. Open that copy again. Your settings and voice profile stay on your Mac. macOS may ask you to approve permissions again.
+
+</details>
 
 ## Voice Setup
 
