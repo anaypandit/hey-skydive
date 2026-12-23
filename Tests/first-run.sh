@@ -15,8 +15,8 @@ store=store[:start]+'    return [NSURL fileURLWithPath:[NSProcessInfo.processInf
 open(stage+"/TestStore.h","w").write(store)
 s=s.replace("VoiceProfile.h","TestStore.h")
 s=s[:s.index('static NSUserDefaults *prefs')]+'#include "MockDevices.inc"\n'+s[s.index("static BOOL internalMic"):]
-s=s[:s.index("static void askForAccessibility")] + s[s.index('#include "ListeningBadge.inc"'):]
-s=s.replace('[AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeAudio]','(id)systemMic').replace('AXIsProcessTrusted()', 'ax').replace('[AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]','(micPermission ? AVAuthorizationStatusAuthorized : AVAuthorizationStatusDenied)')
+s=s.replace('#import "SkydiveAccess.h"','')
+s=s.replace('[AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeAudio]','(id)systemMic').replace('[AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]','(micPermission ? AVAuthorizationStatusAuthorized : AVAuthorizationStatusDenied)')
 s=s.replace('#import "SpeakerInput.h"','static bool onSpeakers=false; static BOOL speakerRoute(AVCaptureDevice *d){return onSpeakers;}')
 s=s.replace('skydiveMic()', 'voiceState')
 s=s.replace('#include "Panel.inc"', '#include "Panel.inc"\n#include "FirstRunTests.inc"')

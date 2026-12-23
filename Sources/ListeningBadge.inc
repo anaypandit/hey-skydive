@@ -24,6 +24,7 @@
     BOOL needsAccess=[text hasPrefix:@"Allow "];
     // Keep the full message in the tooltip and VoiceOver label.
     static NSDictionary<NSString *,NSString *> *compact=@{
+        @"Stop Skydive voice":@"Stop voice first",
         @"Starting microphone…":@"Starting mic…",
         @"Microphone unavailable":@"Mic unavailable",
         @"Couldn’t start microphone":@"Mic failed",

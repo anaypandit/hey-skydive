@@ -41,7 +41,14 @@ Click **Set Up My Voice** and allow **Microphone**. If Skydive voice is already 
 
 **Keep Paused** leaves the helper off. **Skip for Now** during training uses the generic detector. Click the blue mic beside the power icon to start later. An existing profile stays on your Mac when you update.
 
-Open ChatGPT and allow **Accessibility** when prompted to enable hands-free starts. If macOS offers a choice, limit control to Skydive. You can review both permissions in System Settings → Privacy & Security. Quit and reopen the helper if a permission still appears pending. After updating, you may need to remove the previous Hey Skydive entry from Accessibility and add the new copy. **Open at Login** is optional.
+After the test, the menu bar panel opens automatically. Open the app again from Applications to bring the panel back. If an earlier version quit during training, **Set Up My Voice** retries the prompts. **Use Built-In** keeps the generic detector.
+
+- **Open Microphone** takes you to the permission switch for Hey Skydive. Turn it on to continue.
+- **Open ChatGPT** launches the desktop app. Leave it running.
+- **Allow Control** requests permission to select Start Voice in Skydive. On macOS 27.3 or later the app requests access to Skydive alone. On older systems the permission may cover other apps.
+- **Open Settings** opens the Accessibility list, called **System & App Protection Override** on newer Macs. Enable Hey Skydive. If missing, drag the app icon next to the instructions into the list or use **+** to select the installed copy. If an old entry no longer works after an update, remove that entry and add the new copy.
+
+macOS may ask you to confirm or reopen the app. Wait for **Listening** before saying your phrase. **Open at login** is optional.
 
 ## Controls
 
@@ -73,6 +80,7 @@ Attach `.build/Hey-Skydive.dmg` to the matching GitHub release. Keep that filena
 
 ```sh
 ./Tests/run.sh
+./Tests/voice-examples.sh
 ```
 
 Tests exercise voice-state decisions and local synthetic speech from macOS `say`. They do not open the microphone. See [test results and live checks](testing.md) for the known false triggers and what still needs real-world testing.

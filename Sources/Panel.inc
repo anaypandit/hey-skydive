@@ -1,3 +1,4 @@
+#include "SetupSteps.inc"
 - (void)editWake:(id)sender {
     [_panel close];
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -42,9 +43,10 @@
 }
 - (void)updatePanel {
     if (!_panel) return;
+    [self updateSteps];
     BOOL paused=[prefs() boolForKey:@"Paused"];
     BOOL active=_listener.lastBuffer && !_listener.error && !_voice.pending && !paused &&
-                ![prefs() boolForKey:@"VoiceSetupPending"] && !_settingUp;
+                ![prefs() boolForKey:@"VoiceSetupPending"] && ![prefs() boolForKey:@"VoiceSetupRequested"] && !_settingUp;
     [_summary showStatus:_status listening:active];
     _heySwitch.state=[prefs() boolForKey:@"RequireHey"] ? NSControlStateValueOn : NSControlStateValueOff;
     NSString *phrase=wake::phrase(prefs());
@@ -65,6 +67,8 @@
 - (void)panelLogin:(id)sender { [self login:sender]; [self updatePanel]; }
 - (void)windowWillClose:(NSNotification *)note {
     if (note.object!=_panel) return;
+    _guidingAccess=NO;
+    _profileJustSaved=NO;
     if (_outsideClick) { [NSEvent removeMonitor:_outsideClick]; _outsideClick=nil; }
     if (_diagnostics) {
         NSMutableDictionary *report=[[prefs() dictionaryForKey:@"PanelCheck"] mutableCopy];
@@ -83,6 +87,7 @@
     // Let the button action handle that press exactly once.
     if (NSPointInRect(point,[self statusButtonFrame])) return;
     if (NSPointInRect(point,_panel.frame)) return;
+    if (_guidingAccess && [NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier isEqual:@"com.apple.systempreferences"]) return;
     [_panel fadeOut];
 }
 - (void)togglePanel:(id)sender {
@@ -158,6 +163,7 @@
         [base addSubview:v];
         [host addSubview:base]; _panel.surface=base;
     }
+    _panel.surface.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
     auto capsule=^(NSButton *button, NSRect frame) {
         if (@available(macOS 26.0,*)) {
             NSGlassEffectView *pill=[[NSGlassEffectView alloc] initWithFrame:frame];
@@ -214,6 +220,9 @@
     headerButton(@"mic.fill",@"Voice Setup",NSColor.systemBlueColor,266,@selector(voiceSetup:));
     headerButton(@"power",@"Quit Hey Skydive",NSColor.labelColor,304,@selector(quit:));
     rule(227);
+    // Keep the header pinned while the setup section expands below it.
+    for (NSView *part in v.subviews) part.autoresizingMask=NSViewMinYMargin;
+    [self buildSteps:v];
     _heySwitch=toggle(@"Require “Hey”",153,@selector(toggleHey:));
     _spokenPreview=label(@"",136,153,130,12,NO);
     _spokenPreview.textColor=NSColor.secondaryLabelColor;

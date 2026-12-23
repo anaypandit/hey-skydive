@@ -55,11 +55,16 @@ Click the blue **Set Up My Voice** button and allow **Microphone**. The first pr
 
 ### Start Skydive hands-free
 
-Open [Skydive in ChatGPT](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows). Start voice once, then stop it. Leave ChatGPT open with English controls.
+The menu bar panel opens automatically after Voice Setup. Follow the buttons it shows.
 
-Allow **Accessibility** when prompted so Hey Skydive can select **Start Voice**. If macOS offers a choice, limit control to Skydive. Click the outlined cursor in the menu bar. Once it shows **Listening**, say **“Hey Skydive”**.
+1. Click **Open ChatGPT** if it’s closed. New to [Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows)? Start and stop voice there once. Leave ChatGPT open with English controls.
+2. Click **Allow Control** so Hey Skydive can select **Start Voice**. Choose only Skydive if macOS offers a choice.
+3. If you still see **Accessibility**, click **Open Settings**. Turn on **Hey Skydive**. If it’s missing, drag the little app icon beside the instructions into the list, or click **+** and select Hey Skydive in Applications.
+4. When the panel shows **Listening**, say **“Hey Skydive”**.
 
-<p align="center"><img src="docs/images/ready.png" width="300" alt="Setup complete with instructions to open ChatGPT and allow Accessibility"></p>
+<p align="center"><img src="docs/images/ready.png" width="390" alt="Menu bar panel with a draggable Hey Skydive icon, Allow Control and Open Settings"></p>
+
+**No voice profile saved?** Click **Set Up My Voice** to retry, or **Use Built-In** to skip training. Opening the app again brings the panel back.
 
 <details>
 <summary>Can I skip setup or try again?</summary>
@@ -129,7 +134,7 @@ Click the cursor to open the panel. Click again or outside it to close. Right-cl
 
 - **Choose a mic** — Reconnect the device or choose **Automatic**. Use an external mic with the laptop closed.
 - **Open ChatGPT** — Launch the desktop app and wait for **Listening**.
-- **Allow mic** or **Accessibility** — Check **System Settings → Privacy & Security**. Temporary permissions can expire, and an update may need fresh approval.
+- **Allow mic** or **Accessibility** — Click **Open Microphone** or **Open Settings** in the panel to go directly to the permission. Temporary permissions can expire, and an update may need fresh approval.
 - **Voice stays off** — Try **Start Voice** in Skydive manually. If an automatic start stalls, Hey Skydive checks that voice is still off before trying once more.
 
 </details>

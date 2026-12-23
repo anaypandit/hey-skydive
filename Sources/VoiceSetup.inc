@@ -7,6 +7,7 @@
 
 - (void)showSetupWelcome:(BOOL)saved {
     if (_settingUp) return;
+    _showRecovery=NO;
     _settingUp=YES;
     [_panel close];
     NSAlert *setup=[NSAlert new];
@@ -49,6 +50,7 @@
             [self privacy:microphone];
         }
         [self refresh];
+        if ([prefs() boolForKey:@"VoiceSetupRequested"]) [self showPanel];
         return;
     }
     _settingUp=YES;
@@ -68,7 +70,10 @@
         if(![NSFileManager.defaultManager removeItemAtURL:neural::profileURL() error:&error])
             [NSApp presentError:error];
     } else if(response==NSAlertFirstButtonReturn) {
-        [self startExamples:phrase firstRun:NO];
+        _settingUp=NO;
+        [prefs() setBool:YES forKey:@"VoiceSetupRequested"];
+        [self refresh];
+        if ([prefs() boolForKey:@"VoiceSetupRequested"]) [self showPanel];
         return;
     }
     _settingUp=NO;
@@ -85,15 +90,17 @@
     // Drop any trailing audio from setup before enabling normal wakes again.
     [self stop];
     [self refresh];
+    [self showPanel];
 }
 
 - (void)recordExamples:(NSString *)phrase firstRun:(BOOL)firstRun {
     Listener *source=_listener;
-    if(!source.lastBuffer || source.error || _voice.pending || [prefs() boolForKey:@"Paused"]) {
+    if(!source.lastBuffer || source.error || _voice.pending) {
         NSAlert *alert=[NSAlert new];
         alert.messageText=@"The microphone isn’t ready";
-        alert.informativeText=@"Open ChatGPT, stop Skydive voice, and turn on Listen for wake word. Start setup when the menu shows Listening.";
+        alert.informativeText=@"Check the selected microphone and stop Skydive voice. Setup will retry when the microphone is ready.";
         [alert runModal];
+        [prefs() setBool:YES forKey:@"VoiceSetupRequested"];
         return;
     }
     NSAlert *guide=[NSAlert new];
@@ -115,7 +122,7 @@
     __block NSString *failure=nil;
     __weak Listener *weakSource=source;
     source.onExample=^(NSData *sample) {
-        if(weakSource!=self->_listener || !weakSource || NSApp.modalWindow!=guide.window) return;
+        if(verified || failure || weakSource!=self->_listener || !weakSource || NSApp.modalWindow!=guide.window) return;
         if(!sample.length) {
             label.stringValue=@"Try again, starting with “Hey”";
             return;
@@ -148,7 +155,7 @@
     };
     double end=now()+45;
     NSTimer *guard=[NSTimer timerWithTimeInterval:.25 repeats:YES block:^(NSTimer *timer) {
-        if (NSApp.modalWindow!=guide.window) return;
+        if (verified || failure || NSApp.modalWindow!=guide.window) return;
         if (source!=self->_listener || source.error || !source.device.connected ||
             ![phrase isEqual:wake::phrase(prefs())] || now()>end) {
             failure=@"Setup timed out or the microphone became unavailable. No changes were saved.";
@@ -162,15 +169,20 @@
     [guard invalidate];
     source.onExample=nil;
     [self stop];
-    if(!verified && !failure) return;
     if(verified && !neural::saveProfile(neural::profileURL(),phrase,neural::decodeProfile(examples)))
         failure=@"Couldn’t save the profile on this Mac.";
-    NSAlert *done=[NSAlert new];
-    done.messageText=failure?@"Setup incomplete":@"Your wake phrase is ready";
-    done.informativeText=failure ?: [NSString stringWithFormat:@"“%@” matched your test. You can retrain or forget this profile from Voice Setup.",phrase];
-    if (verified && !failure && firstRun) {
-        done.informativeText=[NSString stringWithFormat:
-            @"Open ChatGPT and allow Accessibility when asked so Hey Skydive can select Start Voice. When the menu shows Listening, say “%@”.",phrase];
+    if (failure) {
+        NSAlert *alert=[NSAlert new];
+        alert.messageText=@"Setup incomplete";
+        alert.informativeText=failure;
+        [alert addButtonWithTitle:@"Try Again"];
+        [alert addButtonWithTitle:firstRun ? @"Skip for Now" : @"Cancel"];
+        if ([alert runModal]==NSAlertFirstButtonReturn) {
+            [prefs() setBool:YES forKey:@"VoiceSetupRequested"];
+            return;
+        }
     }
-    [done runModal];
+    _profileJustSaved=verified && !failure;
+    [self clearSetupRequest];
+    [prefs() setBool:YES forKey:@"VoiceSetupReviewedV2"];
 }

@@ -6,6 +6,10 @@ The table below records earlier generic detector checks on a single Apple silico
 
 After building, run `./Tests/first-run.sh` in an interactive macOS session. The test uses simulated devices, isolated preferences, a temporary profile directory and synthetic features. It clicks the welcome buttons and checks that the blue primary action leads directly to the speaking prompts with ChatGPT closed and Accessibility off. It covers delayed microphone access, deferred setup, upgrading an unfinished invitation, skipping, the fourth check and cancellation with an existing profile. It also checks that regular wake detection still waits for ChatGPT and Accessibility. It does not use the microphone or start Skydive.
 
+The panel tests in the first-run suite check recovery when an older build saved no profile, opening after setup, the microphone and control buttons, returning to the compact listening view, reopening from Finder and cancelling retraining while paused. The suite simulates the permission results. It does not change macOS permissions.
+
+Run `./Tests/voice-examples.sh` to send synthesized speech through the production listener on a background queue. It waits for the audio stack to unwind before processing the queued samples. It checks three examples, a fourth verification, discarded callbacks after replacement and shutdown, and one wake from the trained listener. The test uses a temporary WAV and never opens a microphone.
+
 ## Require “Hey”
 
 Run `./Tests/phrases.sh` to check the four presets, a custom word (Nova) and a custom phrase (Blue Moon) using three synthetic voices. It tests the word alone with the switch off, the prefixed phrase with it on, and bare-word rejection with it on. It also tests the prefix check with synthetic voice profiles. These are regression checks using generated clips, not estimates of recognition in a room.

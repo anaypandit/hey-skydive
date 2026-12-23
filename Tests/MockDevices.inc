@@ -8,7 +8,11 @@ static double now(){return clockTime;}
 static bool unlockedConsole(){return desktop;}
 static bool chatOpen(){return chat;}
 static bool lidClosed(){return closed;}
-static void askForAccessibility(){}
+static int accessPrompts=0;
+static BOOL skydiveAccess(BOOL prompt=NO) {
+    if (prompt) ++accessPrompts;
+    return ax;
+}
 @interface StubDevice : NSObject
 @property NSString *uniqueID;
 @property (getter=isConnected) BOOL connected;

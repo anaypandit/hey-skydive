@@ -3,7 +3,8 @@
     [NSApplication sharedApplication];
     _sessions=dispatch_queue_create("test",DISPATCH_QUEUE_SERIAL);
     _voice=[VoiceControl new];
-    _askedMic=_askedAccessibility=YES;
+    _askedMic=YES;
+    _icon=[NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     mac=[StubDevice new];mac.uniqueID=@"Built-in mic";mac.connected=YES;mac.transportType=kAudioDeviceTransportTypeBuiltIn;
     pods=[StubDevice new];pods.uniqueID=@"Headset";pods.connected=NO;
     systemMic=mac;
@@ -68,7 +69,13 @@
         };
         if(self->_listener.onExample) {
             assert(self->_settingUp && self->_recordingExamples);
-            assert(![prefs() boolForKey:@"VoiceSetupRequested"] && ![prefs() boolForKey:@"VoiceSetupPending"]);
+            assert(![prefs() boolForKey:@"VoiceSetupRequested"]);
+            if (button(@"Cancel")) {
+                assert([prefs() boolForKey:@"Paused"]);
+                [button(@"Cancel") performClick:nil];
+                return;
+            }
+            assert([prefs() boolForKey:@"VoiceSetupPending"]);
             [self refresh];
             [self trigger:self->_listener detectedAt:now()];
             assert(!attempts);
@@ -86,7 +93,8 @@
                 return;
             }
             assert(accept && ++frames<=4);
-            self->_listener.onExample(blob);
+            void (^deliver)(NSData *)=self->_listener.onExample;
+            dispatch_async(dispatch_get_main_queue(), ^{deliver(blob);});
         } else {
             ++prompts;
             assert(prompts<=10);
@@ -120,10 +128,25 @@
     assert(prompts==2 && guides==1 && ![prefs() boolForKey:@"VoiceSetupPending"] && !frames);
     [self reviewSetupShowingPanel:YES];[self refresh];drain();[self refresh];
     assert(prompts==2 && guides==1 && _listener && !neural::readProfile(neural::profileURL()));
+    assert(_panel.visible && ![self needsSetupRecovery]);
     puts("PASS Keep Paused, delayed permissions, active voice and skipping without repeat prompts");
     reset();
     [prefs() setBool:YES forKey:@"ReviewedSetup"];
-    [prefs() setBool:YES forKey:@"VoiceSetupPending"];
+    assert([self needsSetupRecovery]);
+    _showRecovery=[self needsSetupRecovery];
+    [self refresh];drain();[self showPanel];
+    assert(_stepAction.action==@selector(recoverSetup:) && !_nextStep.hidden);
+    [_stepSettings performClick:nil];
+    assert(![self needsSetupRecovery] && !_showRecovery && ![prefs() boolForKey:@"VoiceSetupRequested"]);
+    [prefs() removeObjectForKey:@"VoiceSetupReviewedV2"];
+    _showRecovery=[self needsSetupRecovery];
+    micPermission=false;[self refresh];
+    [_stepAction performClick:nil];drain();
+    assert([prefs() boolForKey:@"VoiceSetupRequested"] && [prefs() boolForKey:@"VoiceSetupPending"]);
+    assert([_stepAction.title isEqual:@"Open Microphone"]);
+    [prefs() removeObjectForKey:@"VoiceSetupRequested"];
+    micPermission=true;
+    puts("PASS recovery after 1.5.6 interruption, optional built-in mode and retry");
     accept=NO;
     [self reviewSetupShowingPanel:YES];[self refresh];drain();
     assert(prompts==3 && !_listener && [prefs() boolForKey:@"Paused"] && guides==1);
@@ -133,25 +156,53 @@
     [self reviewSetupShowingPanel:YES];
     [self refresh];drain();
     assert(prompts==4 && !_listener && [prefs() boolForKey:@"VoiceSetupRequested"]);
+    [self showPanel];
+    assert(_panel.visible && !_nextStep.hidden && [_stepAction.title isEqual:@"Open Microphone"]);
+    assert(_stepAction.action==@selector(stepPrivacy:));
     micPermission=true;desktop=false;[self refresh];desktop=true;
     voiceState=MicState::unknown;[self refresh];voiceState=MicState::idle;
     assert(!_listener && !frames);
     [self refresh];drain();[self refresh];drain();[self refresh];
-    // Only the welcome and completion alerts. No "Start Setup" in between.
-    assert(prompts==5 && guides==2 && frames==4 && !_settingUp && !attempts && !_listener);
+    // The panel replaces the old completion alert.
+    assert(prompts==4 && guides==2 && frames==4 && !_settingUp && !attempts && !_listener);
     assert(neural::loadProfile(@"Hey Skydive").size()==3 && neural::loadProfile(@"Other").empty());
+    assert(_profileJustSaved && ![self needsSetupRecovery]);
+    assert(_panel.visible && !_panel.fading && !_nextStep.hidden && _stepAction.action==@selector(openChat:));
+    CGFloat top=NSMaxY(_panel.frame);
+    [self applicationShouldHandleReopen:NSApp hasVisibleWindows:YES];
+    assert(_panel.visible && !_panel.fading);
     chat=true;[self refresh];assert(!_listener);
+    assert(!_stepIcon.hidden && _stepSettings.action==@selector(stepPrivacy:));
+    assert(_stepAction.action==@selector(requestControl:) && !accessPrompts);
+    [_stepAction performClick:nil];assert(accessPrompts==1);
+    assert(NSHeight(_panel.frame)>310);
+    NSRect header=[_pauseSwitch convertRect:_pauseSwitch.bounds toView:_panel.contentView];
+    NSRect help=[_nextStep convertRect:_nextStep.bounds toView:_panel.contentView];
+    assert(NSMinY(header)>NSMaxY(help));
     ax=true;[self refresh];drain();[self refresh];assert(_listener);
+    assert(_nextStep.hidden && _panel.visible && NSHeight(_panel.frame)==310 && NSMaxY(_panel.frame)==top);
+    assert([_summary.caption.stringValue isEqual:@"Listening"]);
+    [_panel close];
+    [self applicationShouldHandleReopen:NSApp hasVisibleWindows:NO];
+    assert(_panel.visible && !_panel.fading);
+    puts("PASS automatic panel, microphone, ChatGPT, scoped access, compact listening and reopen");
     puts("PASS one-click training with ChatGPT closed, four samples, then normal ChatGPT and Accessibility checks");
     reset();[self reviewSetupShowingPanel:YES];[self refresh];drain();[self refresh];
-    assert(prompts==6 && ![prefs() boolForKey:@"VoiceSetupPending"]);
+    assert(prompts==5 && ![prefs() boolForKey:@"VoiceSetupPending"]);
     accept=NO;
     [self voiceSetup:nil];drain();[self refresh];
-    assert(prompts==7 && neural::loadProfile(@"Hey Skydive").size()==3);
+    assert(prompts==6 && neural::loadProfile(@"Hey Skydive").size()==3);
     [self toggleHey:[NSMenuItem new]];drain();
     assert(neural::loadProfile(wake::phrase(prefs())).empty());
     [self toggleHey:[NSMenuItem new]];drain();
     assert(neural::loadProfile(wake::phrase(prefs())).size()==3);
+    accept=YES;
+    [self pause:nil];drain();
+    chat=false;ax=false;
+    [self voiceSetup:nil];drain();[self refresh];drain();
+    assert([prefs() boolForKey:@"Paused"] && !_listener && _panel.visible);
+    assert(neural::loadProfile(@"Hey Skydive").size()==3);
+    puts("PASS cancelling retraining keeps the old profile and restores pause");
     [responses invalidate];
     [self stop];drain();
     puts("PASS existing profile preserved across launch and manual cancellation");

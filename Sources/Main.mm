@@ -8,7 +8,7 @@
 #import "SpeakerInput.h"
 #import "VoiceProfile.h"
 #import "VoiceControl.h"
-#import <ApplicationServices/ApplicationServices.h>
+#import "SkydiveAccess.h"
 #include <algorithm>
 #include "Detector.hpp"
 #include "Activation.hpp"
@@ -65,11 +65,18 @@ static AVCaptureDevice *selectedMic(bool closed) {
     return !closed && builtin.connected ? builtin : nil;
 }
 
-static void askForAccessibility() {
-    NSDictionary *options = @{(__bridge NSString *)kAXTrustedCheckOptionPrompt: @YES};
-    AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
+static NSURL *chatURL() {
+    NSWorkspace *workspace=NSWorkspace.sharedWorkspace;
+    for (NSString *identifier in @[@"com.openai.codex",@"com.openai.chat"]) {
+        for (NSURL *url in [workspace URLsForApplicationsWithBundleIdentifier:identifier]) {
+            if ([url.lastPathComponent isEqual:@"ChatGPT.app"] &&
+                [[NSBundle bundleWithURL:url].bundleIdentifier isEqual:identifier]) return url;
+        }
+    }
+    return nil;
 }
 
+#include "SetupIcon.inc"
 #include "ListeningBadge.inc"
 
 @interface WakePanel : NSPanel
@@ -201,7 +208,11 @@ static void askForAccessibility() {
     double _lastTrigger, _started;
     BOOL _bypassSpeakerProcessing;
     NSTimer *_voicePoll;
-    BOOL _locked, _asleep, _inactive, _askedMic, _askedAccessibility;
+    BOOL _locked, _asleep, _inactive, _askedMic, _showRecovery, _guidingAccess, _profileJustSaved;
+    NSView *_nextStep;
+    NSTextField *_stepTitle, *_stepHelp;
+    NSButton *_stepAction, *_stepSettings;
+    SetupIcon *_stepIcon;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
@@ -225,7 +236,7 @@ static void askForAccessibility() {
     [prefs() removeObjectForKey:@"PanelCheck"];
     if (_diagnostics) [prefs() setInteger:SMAppService.mainAppService.status forKey:@"LoginCheck"];
     else [prefs() removeObjectForKey:@"LoginCheck"];
-    if ([args containsObject:@"--show-panel"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{[self togglePanel:nil];});
+    if ([args containsObject:@"--show-panel"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{[self showPanel];});
     _testOnce = [args containsObject:@"--test-voice"];
     _testDeadline = now() + 8;
     [prefs() removeObjectForKey:@"Status"];
@@ -249,11 +260,24 @@ static void askForAccessibility() {
         [NSDistributedNotificationCenter.defaultCenter addObserver:self selector:@selector(change:)
             name:event object:nil suspensionBehavior:NSNotificationSuspensionBehaviorDeliverImmediately];
     }
+    // A paused user's temporary retraining session must not resume after quit.
+    if ([prefs() boolForKey:@"Paused"]) [prefs() removeObjectForKey:@"VoiceSetupRequested"];
+    _showRecovery=[self needsSetupRecovery];
     [self reviewSetupShowingPanel:[args containsObject:@"--show-panel"]];
     [self refresh];
+    if (_showRecovery || [_status isEqual:@"Allow Accessibility access"] || [_status isEqual:@"Waiting for ChatGPT"] ||
+        ([_status isEqual:@"Allow Microphone access"] && !_askedMic)) [self showPanel];
     NSTimer *timer = [NSTimer timerWithTimeInterval:1 repeats:YES block:^(NSTimer *){ [self refresh]; }];
     timer.tolerance = .1;
     [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
+}
+
+- (BOOL)needsSetupRecovery {
+    // 1.5.6 cleared both setup flags before recording the first sample.
+    // A crash and an intentional skip look alike. Offer a choice once.
+    return [prefs() boolForKey:@"ReviewedSetup"] && ![prefs() boolForKey:@"Paused"] &&
+        ![prefs() boolForKey:@"VoiceSetupPending"] && ![prefs() boolForKey:@"VoiceSetupRequested"] &&
+        ![prefs() boolForKey:@"VoiceSetupReviewedV2"] && !neural::readProfile(neural::profileURL());
 }
 
 - (void)reviewSetupShowingPanel:(BOOL)showPanel {
@@ -269,7 +293,7 @@ static void askForAccessibility() {
     [prefs() setBool:YES forKey:@"ReviewedSetup"];
     if (!showPanel)
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{
-            if (!self->_panel.visible && !self->_settingUp && [prefs() boolForKey:@"VoiceSetupRequested"]) [self togglePanel:nil];
+            if ([prefs() boolForKey:@"VoiceSetupRequested"]) [self showPanel];
         });
 }
 
@@ -313,29 +337,32 @@ static void askForAccessibility() {
     [_voicePoll invalidate];
     _voicePoll = nil;
     if (_settingUp && !_recordingExamples && !_listener) return;
-    if ([prefs() boolForKey:@"Paused"]) return [self idle:@"Paused"];
+    // Retraining an existing profile may borrow the mic while paused.
+    // Keep that preference intact after completion or cancellation.
+    BOOL training = _recordingExamples || [prefs() boolForKey:@"VoiceSetupRequested"];
+    if (!training && [prefs() boolForKey:@"Paused"]) return [self idle:@"Paused"];
     if (_locked || _asleep || _inactive || !unlockedConsole()) return [self idle:@"Waiting for unlock"];
     // Only explicit voice training can use the mic without ChatGPT or Accessibility.
-    BOOL training = _recordingExamples || [prefs() boolForKey:@"VoiceSetupRequested"];
-    if (!training && !chatOpen()) return [self idle:@"Waiting for ChatGPT"];
     AVAuthorizationStatus mic = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
     if (mic != AVAuthorizationStatusAuthorized) {
         [self idle:@"Allow Microphone access"];
         if (mic == AVAuthorizationStatusNotDetermined && !_askedMic) {
             _askedMic = YES;
-            [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL){
-                dispatch_async(dispatch_get_main_queue(), ^{ [self refresh]; });
+            [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted){
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [self refresh];
+                    if (!granted && ([prefs() boolForKey:@"VoiceSetupRequested"] || ![prefs() boolForKey:@"Paused"])) [self showPanel];
+                });
             }];
         }
         return;
     }
-    BOOL trusted = AXIsProcessTrusted();
+    if (!training && !chatOpen()) return [self idle:@"Waiting for ChatGPT"];
+    BOOL trusted = skydiveAccess();
     if (!training && !trusted) {
+        BOOL justOpened=[_status isEqual:@"Waiting for ChatGPT"];
         [self idle:@"Allow Accessibility access"];
-        if (!_askedAccessibility) {
-            _askedAccessibility = YES;
-            askForAccessibility();
-        }
+        if (justOpened) [self showPanel];
         return;
     }
     if (_voice.pending) return [self show:@"Checking Skydive voice…" listening:NO];
@@ -394,9 +421,9 @@ static void askForAccessibility() {
     if (training) {
         if (!_settingUp && !NSApp.modalWindow && ![NSRunLoop.currentRunLoop.currentMode isEqual:NSEventTrackingRunLoopMode] &&
             now()-_listener.lastBuffer<1 && _listener.device.connected) {
-            [self clearSetupRequest];
-            if (!neural::readProfile(neural::profileURL())) [self startExamples:wake::phrase(prefs()) firstRun:YES];
-            else [self refresh];
+            // Keep the invitation pending until the user finishes or skips.
+            [prefs() removeObjectForKey:@"VoiceSetupRequested"];
+            [self startExamples:wake::phrase(prefs()) firstRun:!neural::readProfile(neural::profileURL())];
             return;
         }
         return [self show:@"Voice Setup" listening:NO];
@@ -420,7 +447,7 @@ static void askForAccessibility() {
     const Activation activation{timestamp};
     if (!activation.eligible(now(), source.lastBuffer, source == _listener,
                              !unlockedConsole(), !source.error && source.device.connected,
-                             AXIsProcessTrusted(), chatOpen(), [_voice readState])) return;
+                             skydiveAccess(), chatOpen(), [_voice readState])) return;
     _lastTrigger = now();
     __weak App *weakSelf = self;
     if (_diagnostics) [prefs() setInteger:++_requests forKey:@"RequestCount"];
@@ -430,7 +457,7 @@ static void askForAccessibility() {
                !app->_inactive && ![prefs() boolForKey:@"Paused"] && unlockedConsole() &&
                !source.error && source.device.connected && now()-source.lastBuffer < 1 &&
                [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio] == AVAuthorizationStatusAuthorized &&
-               AXIsProcessTrusted() && chatOpen();
+               skydiveAccess() && chatOpen();
     } completion:^{
         App *app = weakSelf;
         if (!app) return;
@@ -473,7 +500,7 @@ static void askForAccessibility() {
     [menu addItem:NSMenuItem.separatorItem];
     if ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio] != AVAuthorizationStatusAuthorized)
         [self item:@"Allow Microphone…" inMenu:menu action:@selector(privacy:)].representedObject = @"Microphone";
-    if (!AXIsProcessTrusted())
+    if (!skydiveAccess())
         [self item:@"Allow Accessibility…" inMenu:menu action:@selector(privacy:)].representedObject = @"Accessibility";
     [self item:[prefs() boolForKey:@"Paused"] ? @"Resume Listening" : @"Pause Listening"
          inMenu:menu action:@selector(pause:)];
@@ -509,9 +536,13 @@ static void askForAccessibility() {
 }
 
 - (void)privacy:(NSMenuItem *)item {
-    if ([item.representedObject isEqual:@"Accessibility"]) askForAccessibility();
+    _guidingAccess=YES;
+    [self showPanel];
     NSString *url = [@"x-apple.systempreferences:com.apple.preference.security?Privacy_" stringByAppendingString:item.representedObject];
-    [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:url]];
+    if (![NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:url]]) {
+        _guidingAccess=NO;
+        [self explainSettings:item.representedObject];
+    }
 }
 
 - (void)pause:(id)sender {

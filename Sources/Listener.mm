@@ -84,14 +84,11 @@
     return YES;
 }
 
-// The controller serializes session setup and teardown off the UI thread.
-- (void)start {
-    if (self.invalidated) return;
+- (void)prepareModels:(NSString *)phrase resources:(NSString *)resources profile:(const neural::Profile &)profile {
     try {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-        NSString *phrase=wake::phrase(defaults);
-        const std::string dir=NSBundle.mainBundle.resourcePath.fileSystemRepresentation;
-        _matcher = std::make_unique<neural::Matcher>(neural::loadProfile(phrase));
+        const std::string dir=resources.fileSystemRepresentation;
+        _matcher = std::make_unique<neural::Matcher>(profile);
         _cutoff = _matcher->threshold(neural::sensitivity([defaults stringForKey:@"Sensitivity"]));
         self.hasProfile = _cutoff>0;
         _stream = std::make_unique<neural::Stream>(dir);
@@ -107,9 +104,15 @@
         }
     } catch (const std::exception &e) {
         self.error = @(e.what());
-        return;
     }
+}
+
+// The controller serializes session setup and teardown off the UI thread.
+- (void)start {
     if (self.invalidated) return;
+    NSString *phrase=wake::phrase(NSUserDefaults.standardUserDefaults);
+    [self prepareModels:phrase resources:NSBundle.mainBundle.resourcePath profile:neural::loadProfile(phrase)];
+    if (self.invalidated || self.error) return;
     if (self.useSpeakerProcessing && [self startSpeakerInput]) return;
     if (self.invalidated) return;
     NSError *error = nil;
@@ -174,6 +177,15 @@
     [self process:_samples.data() count:(int)_samples.size() at:NSProcessInfo.processInfo.systemUptime];
 }
 
+// Take strong snapshots here, outside the C++ feed callback. Capturing its
+// reference variables in a queued block leaves dangling stack addresses.
+- (void)deliverExample:(NSData *)features to:(void (^)(NSData *))callback {
+    if (!callback) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!self.invalidated && self.onExample==callback) callback(features);
+    });
+}
+
 - (void)process:(const float *)samples count:(int)count at:(double)timestamp {
     if (self.invalidated || self.error || !samples || count <= 0) return;
     self.lastBuffer = timestamp;
@@ -188,9 +200,7 @@
             _stream->feed(samples,count,example!=nil,[&](const neural::Pattern &pattern) {
                 // Empty data asks the setup window to prompt again without storing a sample.
                 NSData *features=(_heyGate && !_heyGate->take(true)) ? NSData.data : neural::encodePattern(pattern);
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    if (!self.invalidated && self.onExample==example) example(features);
-                });
+                [self deliverExample:features to:example];
             },[&](const neural::Pattern &window) {
                 float score=_matcher->score(window);
                 if(score>=_cutoff-.055f && timestamp-_lastNear>1.0) {

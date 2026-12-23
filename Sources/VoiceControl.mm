@@ -1,11 +1,10 @@
 #import "VoiceControl.h"
-#import <ApplicationServices/ApplicationServices.h>
+#import "SkydiveAccess.h"
 
-static NSString *const bundleID = @"com.openai.sky.dive";
 static double uptime() { return NSProcessInfo.processInfo.systemUptime; }
 
 static NSRunningApplication *skydive() {
-    for (NSRunningApplication *app in [NSRunningApplication runningApplicationsWithBundleIdentifier:bundleID])
+    for (NSRunningApplication *app in [NSRunningApplication runningApplicationsWithBundleIdentifier:skydiveBundleID])
         if (!app.terminated && app.finishedLaunching) return app;
     return nil;
 }
@@ -59,7 +58,7 @@ static void consider(VoiceTarget *target, id element, BOOL menu) {
 
 static VoiceTarget *findTarget(NSRunningApplication *app, bool inspect=false, bool preferMenu=false) {
     VoiceTarget *target = [VoiceTarget new];
-    if (!app || !AXIsProcessTrusted()) return target;
+    if (!app || !skydiveAccess()) return target;
     target.pid = app.processIdentifier;
     id root = CFBridgingRelease(AXUIElementCreateApplication(target.pid));
     AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)root, .18);
@@ -190,8 +189,8 @@ static NSString *describe(VoiceTarget *target) {
             if (_request.submitted) return [self finish:@"Voice activation unconfirmed"];
             return [self finish:@"No available Start Voice control"];
         case WakeStep::reveal: {
-            NSURL *url = app.bundleURL ?: [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:bundleID];
-            if (!url || ![[NSBundle bundleWithURL:url].bundleIdentifier isEqual:bundleID])
+            NSURL *url = app.bundleURL ?: [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:skydiveBundleID];
+            if (!url || ![[NSBundle bundleWithURL:url].bundleIdentifier isEqual:skydiveBundleID])
                 return [self finish:@"Open Skydive in ChatGPT once"];
             _request.revealed = true;
             _settleUntil = uptime()+.45;
