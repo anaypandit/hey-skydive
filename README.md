@@ -25,20 +25,22 @@ Leave ChatGPT open. If you close the Skydive window, Hey Skydive will try to reo
 ## Get started
 
 1. [Download Hey Skydive](https://github.com/anaypandit/hey-skydive/releases/latest/download/Hey-Skydive.dmg) and double-click **Hey-Skydive.dmg**.
-2. Drag **Hey Skydive** onto **Applications**. When the copy finishes, eject the disk image.
-3. Open **Hey Skydive** from **Applications**. If the welcome screen appears, [enable listening](#enable-listening).
+2. Drag **Hey Skydive** onto **Applications**. Leave the installer window open.
+3. Open **Hey Skydive** from **Applications**. If you see the welcome screen, eject the installer and [enable listening](#enable-listening).
 
 ### If macOS blocks the app
 
 Apple hasn’t notarized this release. If macOS says it can’t verify **Hey Skydive**, [continue only if you trust the download](https://support.apple.com/en-us/102445).
 
 1. Click **Done** in the warning.
-2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
+2. In the installer, double-click **Security** (the System Settings icon). If your Mac asks to open System Settings, click **Open**.
 3. Next to **Hey Skydive**, click **Open Anyway** and confirm. Use Touch ID or your Mac password if asked.
 
 <img src="docs/images/open-anyway.png" width="540" alt="Example of the Security section. Open Anyway is on the right of the Hey Skydive warning.">
 
-**Can’t see Open Anyway?** Try opening Hey Skydive from Applications again, then return to Privacy & Security.
+**Can’t find the button?** Open **System Settings → Privacy & Security** and scroll down to **Security**. If **Open Anyway** is missing, try opening Hey Skydive from Applications first.
+
+When the welcome screen appears, you can eject the installer.
 
 ### Enable listening
 

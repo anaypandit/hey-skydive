@@ -31,6 +31,10 @@ mkdir -p "$mount"
 hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$image" -quiet
 mounted=1
 test "$(readlink "$mount/Applications")" = /Applications
+test ! -x "$mount/Security.inetloc"
+cmp "$stage/Security.inetloc" "$mount/Security.inetloc"
+test "$(plutil -extract URL raw -o - "$mount/Security.inetloc")" = \
+    'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security'
 test -x "$mount/$app/Contents/MacOS/HeySkydive"
 test -f "$mount/.background.tiff"
 test -f "$mount/.DS_Store"

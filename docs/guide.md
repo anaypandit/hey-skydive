@@ -21,9 +21,9 @@ There are no simulated keystrokes. [VoiceControl.mm](../Sources/VoiceControl.mm)
 
 ## Install the Mac app
 
-[Download Hey-Skydive.dmg](https://github.com/anaypandit/hey-skydive/releases/latest/download/Hey-Skydive.dmg) and open it. Drag **Hey Skydive** onto the **Applications** folder in the window. Wait for the copy to finish, eject the disk image and open Hey Skydive from Applications. For an update, quit the helper first and replace the copy you normally use.
+[Download Hey-Skydive.dmg](https://github.com/anaypandit/hey-skydive/releases/latest/download/Hey-Skydive.dmg) and open it. Drag **Hey Skydive** onto **Applications**. Leave the installer open and launch Hey Skydive from Applications. For an update, quit the helper first and replace the copy you normally use.
 
-Apple hasn’t notarized this release. If macOS can’t verify Hey Skydive, [see where to find Open Anyway](../README.md#if-macos-blocks-the-app). Only proceed if you trust the download. [Apple explains the warning](https://support.apple.com/en-us/102445). You can also review and compile the source below.
+Apple hasn’t notarized this release. If macOS can’t verify Hey Skydive, click **Done**. Only proceed if you trust the download. Double-click **Security** in the installer and click **Open** if prompted. The shortcut takes you to the Security section of System Settings. [Find Open Anyway](../README.md#if-macos-blocks-the-app) next to Hey Skydive and confirm. Eject the installer once the app opens. [Apple explains the warning](https://support.apple.com/en-us/102445).
 
 ## Build from source
 

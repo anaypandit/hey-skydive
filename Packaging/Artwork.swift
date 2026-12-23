@@ -1,7 +1,7 @@
 import AppKit
 
-// Keep the disk window at 620 × 470 points on both standard and Retina displays.
-// Finder supplies both icons and their labels. Only the instructions are drawn here.
+// Render at 620 × 492 points on both standard and Retina displays.
+// Finder positions the app, Applications folder and Security shortcut over the artwork.
 let target = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 func color(_ rgb: Int, _ opacity: CGFloat = 1) -> NSColor {
     NSColor(srgbRed: CGFloat((rgb >> 16) & 255) / 255,
@@ -35,7 +35,34 @@ func line(_ points: [NSPoint], weight: CGFloat, ink: NSColor) {
     ink.setStroke()
     path.stroke()
 }
-// Keep the approval steps below Finder's two draggable icons and their labels.
+// A Finder internet location opens System Settings without launching any helper.
+// It only navigates. Approval always happens in macOS, at the user's discretion.
+func securityShortcut() throws {
+    let url = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security"
+    let location = target.appendingPathComponent("Security.inetloc")
+    let data = try PropertyListSerialization.data(fromPropertyList: ["URL": url], format: .xml, options: 0)
+    try data.write(to: location, options: .atomic)
+
+    let workspace = NSWorkspace.shared
+    let settings = "/System/Applications/System Settings.app"
+    guard Bundle(path: settings)?.bundleIdentifier == "com.apple.systempreferences" else {
+        throw CocoaError(.fileNoSuchFile)
+    }
+    // The Finder icon is 112 pt. A single 256 px render covers Retina without
+    // bundling all of System Settings' large icon representations.
+    let original = workspace.icon(forFile: settings)
+    let icon = NSImage(size: NSSize(width: 256, height: 256))
+    icon.lockFocus()
+    NSGraphicsContext.current?.imageInterpolation = .high
+    original.draw(in: NSRect(origin: .zero, size: icon.size))
+    icon.unlockFocus()
+    guard workspace.setIcon(icon, forFile: location.path) else {
+        throw CocoaError(.fileWriteUnknown)
+    }
+}
+try securityShortcut()
+
+// Leave room on the right for the actual clickable shortcut and its Finder label.
 func firstLaunch() {
     let box = NSBezierPath(roundedRect: NSRect(x: 26, y: 42, width: 568, height: 162),
                            xRadius: 18, yRadius: 18)
@@ -50,7 +77,7 @@ func firstLaunch() {
             line.append(NSAttributedString(string: part, attributes: [
                 .font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: tint]))
         }
-        precondition(x + line.size().width <= 580, "First-launch instructions exceed the card")
+        precondition(x + line.size().width <= 416, "First-launch instructions overlap the shortcut")
         line.draw(at: NSPoint(x: x, y: y - line.size().height/2))
     }
     row([("If macOS can’t verify Hey Skydive", .bold)], at: 179, size: 17, tint: ink)
@@ -58,10 +85,11 @@ func firstLaunch() {
         at: 157, size: 14, tint: color(0x455874))
     let steps: [[(String, NSFont.Weight)]] = [
         [("Click ", .regular), ("Done", .semibold), (" in the warning.", .regular)],
-        [("Open ", .regular), ("System Settings → Privacy & Security", .semibold), (".", .regular)],
-        [("Under ", .regular), ("Security", .semibold), (", click ", .regular),
-         ("Open Anyway", .semibold), (" for Hey Skydive and confirm.", .regular)]
+        [("Double-click ", .regular), ("Security", .semibold), (". Click ", .regular),
+         ("Open", .semibold), (" if prompted.", .regular)],
+        [("Click ", .regular), ("Open Anyway", .semibold), (" for Hey Skydive and confirm.", .regular)]
     ]
+    line([NSPoint(x: 424, y: 62), NSPoint(x: 424, y: 184)], weight: 1, ink: color(0xd6e3f4))
     for (index, step) in steps.enumerated() {
         let y = CGFloat(127 - 29 * index)
         color(0xe2eeff).setFill()
@@ -72,8 +100,9 @@ func firstLaunch() {
     }
 }
 for scale in [1, 2] {
-    try png(scale == 1 ? "Install" : "Install@2x", width: 620, height: 470, scale: scale) { rect in
+    try png(scale == 1 ? "Install" : "Install@2x", width: 620, height: 492, scale: scale) { rect in
         NSGradient(starting: color(0xf7fbff), ending: color(0xe0eeff))!.draw(in: rect, angle: -90)
+        NSGraphicsContext.current?.cgContext.translateBy(x: 0, y: 22)
         for (x, y, rgb) in [(20, 95, 0x95baff), (605, 120, 0x8de9f8), (320, 485, 0xffffff)] {
             let point = NSPoint(x: x, y: y)
             NSGradient(starting: color(rgb, 0.55), ending: color(rgb, 0))!.draw(
