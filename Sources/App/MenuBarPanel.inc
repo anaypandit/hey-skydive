@@ -60,8 +60,10 @@
 }
 - (void)panelChoice:(NSPopUpButton *)sender {
     if (sender.selectedItem.tag==101) { [self editWake:sender]; return; }
-    if (sender.tag==2) [self selectInput:sender.selectedItem];
-    else [self selectOption:sender.selectedItem];
+    if (sender.tag==2) {
+        sender.toolTip=sender.selectedItem.toolTip;
+        [self selectInput:sender.selectedItem];
+    } else [self selectOption:sender.selectedItem];
     [self updatePanel];
 }
 - (void)panelLogin:(id)sender { [self login:sender]; [self updatePanel]; }
@@ -271,11 +273,16 @@
         if (i==1) { for(auto t:levels) add(@(t.name),@(t.name)); }
         if (i==2) {
             add(@"Automatic",nil);
-            for (AVCaptureDevice *d in microphones()) add(d.localizedName,d.uniqueID);
+            p.lastItem.toolTip=microphoneHint(nil);
+            for (AVCaptureDevice *d in availableMicrophones()) {
+                add(d.localizedName,d.uniqueID);
+                p.lastItem.toolTip=microphoneHint(d);
+            }
             if (choice && ![choice isEqualToString:p.selectedItem.representedObject]) {
                 add(@"Unavailable microphone",choice);
                 p.selectedItem.enabled=NO;
             }
+            p.toolTip=p.selectedItem.toolTip;
         }
         capsule(p,NSMakeRect(136,y-6,196,32));
         if (_diagnostics) [values addObject:p.titleOfSelectedItem ?: @"missing"];

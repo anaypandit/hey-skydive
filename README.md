@@ -120,11 +120,13 @@ Click the cursor to open the panel. Click again or outside it to close. Right-cl
 
 ## Microphones and sensitivity
 
+**Using AirPods?** Leave **Microphone → Automatic** selected. When a Bluetooth headset is the default input, Hey Skydive listens through the Mac’s built-in mic so you can pause and resume playback with the stem. Your Mac’s sound settings stay the same.
+
 | Goal | Setting |
 | --- | --- |
-| Follow the Mac’s input when connecting AirPods | **Microphone → Automatic** |
-| Hear replies in AirPods and speak into your Mac | The built-in mic under **Microphone** |
-| Always use a USB or Bluetooth mic | Select the device by name. |
+| Follow a wired or USB input when it becomes the Mac’s default | **Microphone → Automatic** |
+| Always use the Mac’s mic for wake detection | Select the built-in mic under **Microphone**. |
+| Use the AirPods mic for wake detection | Select it by name. Stem presses may control mic mute instead of playback. |
 | Reduce missed wake phrases | Try **More sensitive** (the default) and repeat Voice Setup with your usual mic. |
 | Reduce accidental starts | **Balanced** or **Fewer false triggers**. A longer phrase can help too. |
 
@@ -133,7 +135,7 @@ Click the cursor to open the panel. Click again or outside it to close. Right-cl
 
 <p align="center"><img src="docs/images/menu-bar/missing-microphone.png" width="380" alt="Choose a mic appears when the selected microphone is disconnected"></p>
 
-- **Choose a mic** — Reconnect the device or choose **Automatic**. Use an external mic with the laptop closed.
+- **Choose a mic** — Reconnect the device or choose **Automatic**. With the lid closed or no built-in mic available, choose a wired or USB mic to keep AirPods playback controls.
 - **Open ChatGPT** — Launch the desktop app and wait for **Listening**.
 - **Allow mic** or **Accessibility** — Click **Open Microphone** or **Open Settings** in the panel to go directly to the permission. Temporary permissions can expire, and an update may need fresh approval.
 - **Voice stays off** — Try **Start Voice** in Skydive manually. If an automatic start stalls, Hey Skydive checks that voice is still off before trying once more.

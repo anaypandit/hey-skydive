@@ -12,6 +12,12 @@ For a live check with fresh permissions, install the downloaded disk image throu
 
 Run `./Tests/voice-examples.sh` to send synthesized speech through the production listener on a background queue. It waits for the audio stack to unwind before processing the queued samples. It checks three examples, a fourth verification, discarded callbacks after replacement and shutdown, and one wake from the trained listener. The test uses a temporary WAV and never opens a microphone.
 
+## AirPods playback controls
+
+The first-run suite simulates a switch from built-in speakers to Bluetooth and Bluetooth LE. It checks that Automatic keeps the built-in microphone, releases speaker processing, ignores a stale wake and avoids restarting on each poll. It also covers a closed lid, no built-in mic, manual selection, reconnection and USB input.
+
+For a hardware check, set Hey Skydive’s mic to **Automatic** and play a video with Skydive voice off. Connect AirPods with the MacBook open and confirm macOS lists them as both input and output. While Hey Skydive shows **Listening**, press the stem once to pause and once to resume. Neither press should show a microphone banner. Disconnect and reconnect the AirPods and repeat. Selecting the AirPods microphone explicitly can put the stem in mute mode.
+
 ## Menu bar panel
 
 Run `./Tests/panel.sh` in an interactive macOS session to check the menu bar panel’s position, rounded corners, controls and animations. The test uses a separate process and leaves the listener off.

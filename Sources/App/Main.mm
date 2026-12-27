@@ -4,6 +4,7 @@
 #import <IOKit/IOKitLib.h>
 #import <CoreAudio/CoreAudio.h>
 #import "Audio/Listener.h"
+#import "Audio/MicrophoneSelection.h"
 #import "WakeWord/WakePhrase.h"
 #import "Audio/SpeakerInput.h"
 #import "VoiceProfile/VoiceProfile.h"
@@ -42,27 +43,10 @@ static bool lidClosed() {
     return closed.boolValue;
 }
 
-static NSArray<AVCaptureDevice *> *microphones() {
-    return [AVCaptureDeviceDiscoverySession discoverySessionWithDeviceTypes:@[AVCaptureDeviceTypeMicrophone]
-        mediaType:AVMediaTypeAudio position:AVCaptureDevicePositionUnspecified].devices;
-}
-
-static BOOL internalMic(AVCaptureDevice *d) {
-    return d.transportType == kAudioDeviceTransportTypeBuiltIn;
-}
-
 static AVCaptureDevice *selectedMic(bool closed) {
     NSString *choice = [prefs() stringForKey:@"Input"];
-    AVCaptureDevice *builtin = nil;
-    for (AVCaptureDevice *d in microphones()) {
-        if (choice && [choice isEqualToString:d.uniqueID]) return closed && internalMic(d) ? nil : d;
-        if (internalMic(d)) builtin = d;
-    }
-    if (choice) return nil;  // Don't silently switch a pinned microphone.
-    // Automatic tracks the macOS input, including a Bluetooth headset with the lid open.
-    AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeAudio];
-    if (device && device.connected && !(closed && internalMic(device))) return device;
-    return !closed && builtin.connected ? builtin : nil;
+    AVCaptureDevice *device = choice ? nil : [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeAudio];
+    return wakeMicrophone(availableMicrophones(), device, choice, closed);
 }
 
 static NSURL *chatURL() {
@@ -548,11 +532,14 @@ static BOOL openPrivacyPane(NSString *name) {
     NSMenu *inputs = [NSMenu new];
     [self item:@"Microphone" inMenu:menu action:NULL].submenu = inputs;
     NSString *choice = [prefs() stringForKey:@"Input"];
-    [self item:@"Automatic" inMenu:inputs action:@selector(selectInput:)].state = choice ? NSControlStateValueOff : NSControlStateValueOn;
+    NSMenuItem *automatic = [self item:@"Automatic" inMenu:inputs action:@selector(selectInput:)];
+    automatic.state = choice ? NSControlStateValueOff : NSControlStateValueOn;
+    automatic.toolTip = microphoneHint(nil);
     [inputs addItem:NSMenuItem.separatorItem];
-    for (AVCaptureDevice *device in microphones()) {
+    for (AVCaptureDevice *device in availableMicrophones()) {
         NSMenuItem *option = [self item:device.localizedName inMenu:inputs action:@selector(selectInput:)];
         option.representedObject = device.uniqueID;
+        option.toolTip = microphoneHint(device);
         if ([choice isEqualToString:device.uniqueID]) option.state = NSControlStateValueOn;
     }
     [menu addItem:NSMenuItem.separatorItem];
@@ -611,7 +598,8 @@ static BOOL openPrivacyPane(NSString *name) {
 }
 
 - (void)selectInput:(NSMenuItem *)sender {
-    [prefs() setObject:sender.representedObject forKey:@"Input"];
+    if (sender.representedObject) [prefs() setObject:sender.representedObject forKey:@"Input"];
+    else [prefs() removeObjectForKey:@"Input"];
     [self refresh];
 }
 
