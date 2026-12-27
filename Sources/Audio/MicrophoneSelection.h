@@ -1,29 +1,88 @@
 #pragma once
 #import <AVFoundation/AVFoundation.h>
 #import <CoreAudio/CoreAudio.h>
+#include <vector>
 
 static inline BOOL bluetoothMic(AVCaptureDevice *device) {
     return device.transportType == kAudioDeviceTransportTypeBluetooth ||
            device.transportType == kAudioDeviceTransportTypeBluetoothLE;
 }
 
-// A Mac's built-in speakers and microphone can both appear in discovery after
-// route changes. Check the input side before offering or selecting a device.
+namespace mic {
+template<typename T>
+static inline bool read(AudioObjectID object, AudioObjectPropertySelector property, T &value) {
+    AudioObjectPropertyAddress key = {property, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+    UInt32 size = sizeof(value);
+    return AudioObjectGetPropertyData(object, &key, 0, nullptr, &size, &value) == noErr && size == sizeof(value);
+}
+
+// Use the hardware transport, independent of the device's display name.
+// Aggregate, virtual, display and remote playback routes aren't microphones.
+static inline bool hardwareTransport(UInt32 transport) {
+    switch (transport) {
+        case kAudioDeviceTransportTypeBuiltIn:
+        case kAudioDeviceTransportTypeUSB:
+        case kAudioDeviceTransportTypeBluetooth:
+        case kAudioDeviceTransportTypeBluetoothLE:
+        case kAudioDeviceTransportTypeContinuityCaptureWired:
+        case kAudioDeviceTransportTypeContinuityCaptureWireless:
+        case kAudioDeviceTransportTypeThunderbolt:
+        case kAudioDeviceTransportTypeFireWire:
+        case kAudioDeviceTransportTypePCI:
+        case kAudioDeviceTransportTypeAVB:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static inline bool microphoneTerminal(UInt32 type) {
+    // Some hardware reports raw USB Audio terminal codes, even on a built-in
+    // mic. Continuity and some USB mics leave the terminal unspecified.
+    return type == kAudioStreamTerminalTypeMicrophone ||
+           type == kAudioStreamTerminalTypeHeadsetMicrophone ||
+           type == kAudioStreamTerminalTypeReceiverMicrophone ||
+           type == kAudioStreamTerminalTypeUnknown ||
+           (type >= 0x0201 && type <= 0x0206) || (type >= 0x0401 && type <= 0x0405);
+}
+
+static inline bool hasMicrophoneStream(AudioDeviceID device) {
+    UInt32 kind, transport, alive, hidden;
+    if (!read(device, kAudioObjectPropertyClass, kind) || kind == kAudioAggregateDeviceClassID ||
+        !read(device, kAudioDevicePropertyTransportType, transport) || !hardwareTransport(transport) ||
+        !read(device, kAudioDevicePropertyDeviceIsAlive, alive) || !alive ||
+        !read(device, kAudioDevicePropertyIsHidden, hidden) || hidden) return false;
+
+    AudioObjectPropertyAddress key = {kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput,
+                                      kAudioObjectPropertyElementMain};
+    UInt32 size = 0;
+    if (AudioObjectGetPropertyDataSize(device, &key, 0, nullptr, &size) != noErr ||
+        !size || size % sizeof(AudioStreamID)) return false;
+    std::vector<AudioStreamID> streams(size / sizeof(AudioStreamID));
+    if (AudioObjectGetPropertyData(device, &key, 0, nullptr, &size, streams.data()) != noErr) return false;
+    for (size_t i = 0; i < size / sizeof(AudioStreamID); ++i) {
+        AudioStreamBasicDescription format;
+        UInt32 terminal;
+        if (read(streams[i], kAudioStreamPropertyVirtualFormat, format) && format.mChannelsPerFrame &&
+            read(streams[i], kAudioStreamPropertyTerminalType, terminal) && microphoneTerminal(terminal))
+            return true;
+    }
+    return false;
+}
+} // namespace mic
+
+// Discovery can include stale outputs during route changes. Only offer an
+// input once Core Audio can verify it. The next refresh retries failed lookups.
 static inline BOOL hasAudioInput(AVCaptureDevice *device) {
-    if (!device.connected || ![device hasMediaType:AVMediaTypeAudio]) return NO;
+    if (!device.connected || ![device hasMediaType:AVMediaTypeAudio] || !device.uniqueID.length) return NO;
     CFStringRef uid = (__bridge CFStringRef)device.uniqueID;
     AudioObjectPropertyAddress key = {kAudioHardwarePropertyTranslateUIDToDevice,
         kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
     AudioDeviceID deviceID = kAudioObjectUnknown;
     UInt32 size = sizeof(deviceID);
-    if (!uid || AudioObjectGetPropertyData(kAudioObjectSystemObject, &key, sizeof(uid), &uid,
-                                          &size, &deviceID) || deviceID == kAudioObjectUnknown)
-        return YES; // Some AVFoundation inputs have no corresponding HAL device.
-    key.mSelector = kAudioDevicePropertyStreams;
-    key.mScope = kAudioObjectPropertyScopeInput;
-    if (AudioObjectGetPropertyDataSize(deviceID, &key, 0, nullptr, &size) != noErr)
-        return YES; // Fall back to AVFoundation when stream information is unavailable.
-    return size >= sizeof(AudioStreamID);
+    return AudioObjectGetPropertyData(kAudioObjectSystemObject, &key, sizeof(uid), &uid,
+                                     &size, &deviceID) == noErr && deviceID != kAudioObjectUnknown &&
+           mic::hasMicrophoneStream(deviceID);
 }
 
 static inline NSArray<AVCaptureDevice *> *availableMicrophones() {
@@ -37,21 +96,22 @@ static inline NSArray<AVCaptureDevice *> *availableMicrophones() {
 
 static inline AVCaptureDevice *wakeMicrophone(NSArray<AVCaptureDevice *> *inputs,
                                             AVCaptureDevice *systemInput, NSString *choice, bool closed) {
-    // Opening a Bluetooth mic can turn the AirPods play/pause gesture into
-    // press-to-mute. Only open it when the user explicitly selected that mic.
-    if (!choice && systemInput.connected && !bluetoothMic(systemInput) &&
-        !(closed && systemInput.transportType == kAudioDeviceTransportTypeBuiltIn))
-        return systemInput;
-
+    // Only select from the verified inputs, even when the system default is
+    // an aggregate. Never claim a Bluetooth mic for Automatic.
+    AVCaptureDevice *fallback = nil;
     for (AVCaptureDevice *device in inputs) {
         if (!device.connected) continue;
-        BOOL builtIn = device.transportType == kAudioDeviceTransportTypeBuiltIn;
+        bool builtIn = device.transportType == kAudioDeviceTransportTypeBuiltIn;
         if (closed && builtIn) continue;
-        if (choice ? [choice isEqualToString:device.uniqueID] : builtIn) return device;
+        if (choice) {
+            if ([choice isEqualToString:device.uniqueID]) return device;
+            continue;
+        }
+        if (systemInput.connected && !bluetoothMic(device) &&
+            [device.uniqueID isEqualToString:systemInput.uniqueID]) return device;
+        if (builtIn && !fallback) fallback = device;
     }
-    // Wait for an available mic. Never switch a pinned input or claim a headset
-    // just because the lid closed.
-    return nil;
+    return fallback;
 }
 
 static inline NSString *microphoneHint(AVCaptureDevice *device) {

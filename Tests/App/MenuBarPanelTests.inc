@@ -63,6 +63,23 @@
     NSCAssert(_heySwitch && _heySwitch.action==@selector(toggleHey:),@"prefix switch");
     NSMenuItem *require=[menu itemWithTitle:@"Require “Hey”"];
     NSCAssert(require && require.action==@selector(toggleHey:) && require.state==_heySwitch.state,@"same prefix setting in right-click menu");
+    NSPopUpButton *picker=nil;
+    for (NSView *view in views)
+        if ([view isKindOfClass:NSPopUpButton.class] && view.tag==2) picker=(NSPopUpButton *)view;
+    NSMenu *inputs=[menu itemWithTitle:@"Microphone"].submenu;
+    NSCAssert([picker.itemArray.firstObject.title isEqual:@"Automatic"] &&
+              [inputs.itemArray.firstObject.title isEqual:@"Automatic"],@"automatic in both menus");
+    NSSet *verified=[NSSet setWithArray:[availableMicrophones() valueForKey:@"uniqueID"]];
+    for (NSMenu *list in @[picker.menu,inputs]) {
+        NSMutableSet *offered=[NSMutableSet set];
+        for (NSMenuItem *option in list.itemArray) {
+            if (!option.enabled || option.separatorItem || [option.title isEqual:@"Automatic"]) continue;
+            NSCAssert(option.representedObject && ![offered containsObject:option.representedObject],@"unique input");
+            [offered addObject:option.representedObject];
+        }
+        NSCAssert([offered isEqual:verified],@"only verified microphones");
+    }
+    printf("PASS panel and right-click menu match all %lu verified microphones\n",(unsigned long)verified.count);
     NSMenu *choices=[menu itemWithTitle:@"Wake Word"].submenu;
     for(NSString *name in wake::presets()) NSCAssert([choices itemWithTitle:name],@"base preset");
     for(NSMenuItem *item in choices.itemArray) NSCAssert(!wake::hasHey(item.title),@"no prefixed duplicate");

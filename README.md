@@ -120,6 +120,8 @@ Click the cursor to open the panel. Click again or outside it to close. Right-cl
 
 ## Microphones and sensitivity
 
+The **Microphone** menu lists connected microphones, including compatible headsets and iPhone microphones. It hides playback devices, virtual audio drivers and aggregate devices.
+
 **Using AirPods?** Leave **Microphone → Automatic** selected. When a Bluetooth headset is the default input, Hey Skydive listens through the Mac’s built-in mic so you can pause and resume playback with the stem. Your Mac’s sound settings stay the same.
 
 | Goal | Setting |

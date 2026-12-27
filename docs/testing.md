@@ -12,6 +12,12 @@ For a live check with fresh permissions, install the downloaded disk image throu
 
 Run `./Tests/voice-examples.sh` to send synthesized speech through the production listener on a background queue. It waits for the audio stack to unwind before processing the queued samples. It checks three examples, a fourth verification, discarded callbacks after replacement and shutdown, and one wake from the trained listener. The test uses a temporary WAV and never opens a microphone.
 
+## Microphone list
+
+The audio tests in `./Tests/run.sh` cover hardware transports and microphone terminal types. The panel test compares both menus with the verified inputs. The first-run test checks that a filtered system default cannot bypass this list and that a saved, unavailable selection stays paused.
+
+For a hardware check, connect an external display and a headset. Open the panel and the right-click menu. Check that each lists **Automatic** and one entry per connected mic. Speakers, output-only displays and aggregate devices should be absent. Select a mic, disconnect it, then reconnect it to verify that the app waits for the chosen mic.
+
 ## AirPods playback controls
 
 The first-run suite simulates a switch from built-in speakers to Bluetooth and Bluetooth LE. It checks that Automatic keeps the built-in microphone, releases speaker processing, ignores a stale wake and avoids restarting on each poll. It also covers a closed lid, no built-in mic, manual selection, reconnection and USB input.

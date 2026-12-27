@@ -41,6 +41,16 @@
     for (int i=0; i<4; ++i) [self refresh];
     drain();
     assert(_listener==builtInListener && starts==runningStarts);
+    // A filtered default must never bypass discovery, even if the system
+    // reports it as connected or an earlier version saved its UID.
+    StubDevice *aggregate=[StubDevice new];
+    aggregate.uniqueID=@"CADefaultDeviceAggregate-test";
+    aggregate.transportType=kAudioDeviceTransportTypeAggregate;
+    aggregate.connected=YES;
+    assert(wakeMicrophone(microphones(),(id)aggregate,nil,false)==(id)mac);
+    assert(!wakeMicrophone(microphones(),(id)aggregate,nil,true));
+    assert(!wakeMicrophone(microphones(),(id)aggregate,aggregate.uniqueID,false));
+    assert(!wakeMicrophone((id)@[],(id)mac,nil,false));
     assert(!wakeMicrophone((id)@[pods],(id)pods,nil,false));
     assert(!wakeMicrophone((id)@[],nil,nil,false));
     closed=true;[self refresh];drain();
