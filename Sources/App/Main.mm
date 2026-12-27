@@ -5,6 +5,7 @@
 #import <CoreAudio/CoreAudio.h>
 #import "Audio/Listener.h"
 #import "Audio/MicrophoneSelection.h"
+#import "Audio/HeadsetPlayback.h"
 #import "WakeWord/WakePhrase.h"
 #import "Audio/SpeakerInput.h"
 #import "VoiceProfile/VoiceProfile.h"
@@ -191,6 +192,9 @@ static BOOL openPrivacyPane(NSString *name) {
     NSSwitch *_pauseSwitch, *_loginSwitch, *_heySwitch;
     NSTextField *_spokenPreview;
     Listener *_listener;
+    Listener *_playbackSource;
+    id _playbackObserver;
+    headset::PlaybackWindow _playbackWindow;
     dispatch_queue_t _sessions;
     NSString *_status;
     VoiceControl *_voice;
@@ -303,7 +307,10 @@ static BOOL openPrivacyPane(NSString *name) {
     [self refresh];
 }
 
+#include "App/HeadsetControls.inc"
+
 - (void)stop {
+    [self endPlaybackControls];
     [_voice cancel];
     Listener *old = _listener;
     [old invalidate];
@@ -377,7 +384,10 @@ static BOOL openPrivacyPane(NSString *name) {
         return;
     }
     _guidedSetupAccess=NO;
-    if (_voice.pending) return [self show:@"Checking Skydive voice…" listening:NO];
+    if (_voice.pending) {
+        [self endPlaybackControls];
+        return [self show:@"Checking Skydive voice…" listening:NO];
+    }
     MicState state = [_voice readState];
     if (_diagnostics && ![_voice.diagnostic isEqualToString:[prefs() stringForKey:@"VoiceCheck"]])
         [prefs() setObject:_voice.diagnostic forKey:@"VoiceCheck"];
@@ -397,6 +407,25 @@ static BOOL openPrivacyPane(NSString *name) {
     bool closed = lidClosed();
     AVCaptureDevice *device = selectedMic(closed);
     if (!device) return [self idle:closed ? @"Open lid or choose an external mic" : @"Choose an available microphone"];
+    BOOL playback = !training && !_settingUp && bluetoothMic(device) && [prefs() boolForKey:@"HeadsetPlayback"];
+    auto capture = playback ? headset::capture() : headset::Capture::unknown;
+    if (capture == headset::Capture::shared) return [self idle:@"Mic in use"];
+    // With Automatic, let the headphones handle media presses natively.
+    // A named input, closed lid or setup session never borrows another mic.
+    if (playback && !closed && ![prefs() stringForKey:@"Input"]) {
+        if (_playbackWindow.update(now(), headset::playingToHeadphones())) {
+            for (AVCaptureDevice *mic in availableMicrophones()) {
+                if (mic.connected && mic.transportType == kAudioDeviceTransportTypeBuiltIn) {
+                    device = mic;
+                    playback = NO;
+                    break;
+                }
+            }
+        }
+    } else {
+        _playbackWindow = {};
+    }
+    if (!playback || capture == headset::Capture::unknown) [self endPlaybackControls];
     BOOL speakers = speakerRoute(device);
     if (!speakers) _bypassSpeakerProcessing = NO;
     BOOL processing = speakers && !_bypassSpeakerProcessing;
@@ -415,6 +444,7 @@ static BOOL openPrivacyPane(NSString *name) {
         }];
         listener.useSpeakerProcessing = processing;
         _listener = listener;
+        if (playback && capture != headset::Capture::unknown) [self beginPlaybackControls];
         dispatch_async(_sessions, ^{ [listener start]; });
     }
     if (_listener.error) return [self show:_listener.error listening:NO];
@@ -440,6 +470,7 @@ static BOOL openPrivacyPane(NSString *name) {
         }
         return [self show:@"Voice Setup" listening:NO];
     }
+    if (playback && capture == headset::Capture::ours && !_listener.playbackMuted) [self beginPlaybackControls];
     if (_testOnce) {
         _testOnce = NO;
         if (now() < _testDeadline) [self test:nil];
@@ -451,7 +482,7 @@ static BOOL openPrivacyPane(NSString *name) {
 
 - (void)trigger:(Listener *)source detectedAt:(double)timestamp {
     if (_settingUp || [prefs() boolForKey:@"VoiceSetupPending"] || [prefs() boolForKey:@"VoiceSetupRequested"] ||
-        !source || source != _listener || _asleep || _locked || _inactive || [prefs() boolForKey:@"Paused"]) return;
+        !source || source.playbackMuted || source != _listener || _asleep || _locked || _inactive || [prefs() boolForKey:@"Paused"]) return;
     if (source.echoCancellationActive && !speakerRoute(source.device)) return;
     if (_voice.pending || (_lastTrigger && now() - _lastTrigger < (_listenOnly?1.0:2.0))) return;
     if (_diagnostics) [prefs() setInteger:++_detections forKey:@"DetectedCount"];
@@ -463,6 +494,7 @@ static BOOL openPrivacyPane(NSString *name) {
     _lastTrigger = now();
     __weak App *weakSelf = self;
     if (_diagnostics) [prefs() setInteger:++_requests forKey:@"RequestCount"];
+    [self endPlaybackControls];
     [_voice beginWhile:^BOOL{
         App *app = weakSelf;
         return app && source == app->_listener && !app->_locked && !app->_asleep &&
@@ -542,6 +574,9 @@ static BOOL openPrivacyPane(NSString *name) {
         option.toolTip = microphoneHint(device);
         if ([choice isEqualToString:device.uniqueID]) option.state = NSControlStateValueOn;
     }
+    NSMenuItem *playback = [self item:@"AirPods Play/Pause" inMenu:menu action:@selector(togglePlayback:)];
+    playback.state = [prefs() boolForKey:@"HeadsetPlayback"] ? NSControlStateValueOn : NSControlStateValueOff;
+    playback.toolTip = @"With Automatic, use the Mac mic for wake detection during playback. Voice keeps its usual mic.";
     [menu addItem:NSMenuItem.separatorItem];
     SMAppServiceStatus login = SMAppService.mainAppService.status;
     NSMenuItem *toggle = [self item:login == SMAppServiceStatusRequiresApproval ? @"Approve Open at Login…" : @"Open at Login"

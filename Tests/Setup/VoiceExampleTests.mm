@@ -5,7 +5,8 @@
 
 int main(int argc,char **argv) {
     @autoreleasepool {
-        assert(argc==3);
+        assert(argc==4);
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{@"Sensitivity":@"More sensitive"}];
         auto wav=SherpaOnnxReadWave(argv[2]);
         assert(wav && wav->sample_rate==16000 && wav->num_samples>0);
         std::vector<float> frames(32000,0);
@@ -56,6 +57,32 @@ int main(int argc,char **argv) {
         assert(trained.hasProfile && !trained.error);
         enqueue(trained,1);drain();assert(wakes==1);
         puts("PASS enrolled listener recognizes the next phrase exactly once");
+
+        // Simulate a profile that cannot match this input. The default full
+        // phrase still wakes in More sensitive, never during enrollment.
+        neural::Pattern different(neural::width);
+        for (auto &frame:different) frame[0]=1;
+        neural::Profile mismatch(3,different);
+        auto onWake=^(Listener *,double){ ++wakes; };
+        auto makeListener=[&]() {
+            Listener *listener=[[Listener alloc] initWithDevice:nil wake:onWake];
+            [listener prepareModels:@"Hey Skydive" resources:@(argv[1]) profile:mismatch];
+            assert(listener.hasProfile && !listener.error);
+            return listener;
+        };
+        auto rescued=makeListener();
+        enqueue(rescued,3);drain();assert(wakes==4 && rescued.nearCount==0);
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{@"Sensitivity":@"Balanced"}];
+        auto balanced=makeListener();
+        enqueue(balanced,1);drain();assert(wakes==4);
+        auto bare=SherpaOnnxReadWave(argv[3]);
+        assert(bare && bare->sample_rate==16000);
+        frames.assign(32000,0);
+        frames.insert(frames.end(),bare->samples,bare->samples+bare->num_samples);
+        frames.resize(((frames.size()+16000+1279)/1280)*1280);
+        SherpaOnnxFreeWave(bare);
+        enqueue(rescued,2);enqueue(trained,2);drain();assert(wakes==4);
+        puts("PASS full phrase backup, repeated wakes, stricter profile mode and bare word rejection");
         puts("PASS four real listener callbacks, verification and stale delivery after cancellation or teardown");
     }
 }

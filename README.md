@@ -72,7 +72,7 @@ The menu bar panel opens automatically after Voice Setup. Click **Open ChatGPT**
 
 **Keep Paused** leaves the mic off. To start later, click the menu bar cursor, then the **blue microphone** beside the power button.
 
-**Skip for Now** uses the built-in detector without saving a profile. You can always use the blue microphone to train later. Each Mac user can save one profile. **Set Up Again** replaces it only after a successful test. **Forget Voice** deletes it.
+**Skip for Now** uses the built-in detector without saving a profile. You can always use the blue microphone to train later. Each Mac user can save one phrase profile. Training the same phrase with a Bluetooth headset adds a separate set of examples for that headset. **Set Up Again** saves changes only after a successful test. **Forget Voice** deletes it.
 
 </details>
 
@@ -122,22 +122,24 @@ Click the cursor to open the panel. Click again or outside it to close. Right-cl
 
 The **Microphone** menu lists connected microphones, including compatible headsets and iPhone microphones. It hides playback devices, virtual audio drivers and aggregate devices.
 
-**Using AirPods?** Leave **Microphone → Automatic** selected. When a Bluetooth headset is the default input, Hey Skydive listens through the Mac’s built-in mic so you can pause and resume playback with the stem. Your Mac’s sound settings stay the same.
+**Microphone → Automatic** follows the Mac’s default microphone, including AirPods. When macOS switches back to the Mac’s mic, Hey Skydive follows. To keep one microphone selected, choose it by name.
 
 | Goal | Setting |
 | --- | --- |
-| Follow a wired or USB input when it becomes the Mac’s default | **Microphone → Automatic** |
+| Follow changes to the Mac’s default microphone | **Microphone → Automatic** |
 | Always use the Mac’s mic for wake detection | Select the built-in mic under **Microphone**. |
-| Use the AirPods mic for wake detection | Select it by name. Stem presses may control mic mute instead of playback. |
-| Reduce missed wake phrases | Try **More sensitive** (the default) and repeat Voice Setup with your usual mic. |
+| Pause and resume with the AirPods stem | Choose **Automatic**, then right-click the menu bar icon and enable **AirPods Play/Pause**. |
+| Reduce missed wake phrases | Use **More sensitive** (the default). For “Hey Skydive” this checks the full phrase alongside your voice profile. |
 | Reduce accidental starts | **Balanced** or **Fewer false triggers**. A longer phrase can help too. |
+
+**AirPods Play/Pause** is optional. With Automatic and an available Mac mic, wake detection moves to the Mac mic a second or two into Bluetooth playback. It stays there for a minute after playback stops so you can resume quietly. Voice keeps its own input. When the AirPods mic handles wake detection, a stem press can still cause a macOS mic banner and tone. [How AirPods controls work](docs/guide.md#airpods-playpause).
 
 <details>
 <summary>What if the mic is unavailable or voice won’t start?</summary>
 
 <p align="center"><img src="docs/images/menu-bar/missing-microphone.png" width="380" alt="Choose a mic appears when the selected microphone is disconnected"></p>
 
-- **Choose a mic** — Reconnect the device or choose **Automatic**. With the lid closed or no built-in mic available, choose a wired or USB mic to keep AirPods playback controls.
+- **Choose a mic** — Reconnect the device or choose **Automatic**. With the lid closed or no built-in mic available, choose a wired or USB mic for quiet AirPods playback controls.
 - **Open ChatGPT** — Launch the desktop app and wait for **Listening**.
 - **Allow mic** or **Accessibility** — Click **Open Microphone** or **Open Settings** in the panel to go directly to the permission. Temporary permissions can expire, and an update may need fresh approval.
 - **Voice stays off** — Try **Start Voice** in Skydive manually. If an automatic start stalls, Hey Skydive checks that voice is still off before trying once more.

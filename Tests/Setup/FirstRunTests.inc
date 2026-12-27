@@ -26,13 +26,14 @@
     pods.transportType=kAudioDeviceTransportTypeBluetooth;
     systemMic=pods;
     [self refresh];drain();
-    Listener *builtInListener=_listener;
-    assert(_listener!=speakerListener && _listener.device==(id)mac && !_listener.useSpeakerProcessing);
+    Listener *headsetListener=_listener;
+    assert(_listener!=speakerListener && _listener.device==(id)pods && !_listener.useSpeakerProcessing);
     assert(!settings[@"Input"]);
     NSMenu *routeMenu=[NSMenu new];
     [self menuNeedsUpdate:routeMenu];
     NSMenu *routes=[routeMenu itemWithTitle:@"Microphone"].submenu;
     assert([routes itemWithTitle:@"Automatic"].state==NSControlStateValueOn);
+    assert([[routes itemWithTitle:@"Automatic"].toolTip containsString:@"default microphone"]);
     assert([[routes itemWithTitle:pods.uniqueID].toolTip containsString:@"play/pause"]);
     assert([routes itemWithTitle:mac.uniqueID].toolTip==nil);
     [self trigger:speakerListener detectedAt:now()];assert(!attempts);
@@ -40,7 +41,7 @@
     pods.transportType=kAudioDeviceTransportTypeBluetoothLE;
     for (int i=0; i<4; ++i) [self refresh];
     drain();
-    assert(_listener==builtInListener && starts==runningStarts);
+    assert(_listener==headsetListener && starts==runningStarts);
     // A filtered default must never bypass discovery, even if the system
     // reports it as connected or an earlier version saved its UID.
     StubDevice *aggregate=[StubDevice new];
@@ -51,13 +52,21 @@
     assert(!wakeMicrophone(microphones(),(id)aggregate,nil,true));
     assert(!wakeMicrophone(microphones(),(id)aggregate,aggregate.uniqueID,false));
     assert(!wakeMicrophone((id)@[],(id)mac,nil,false));
-    assert(!wakeMicrophone((id)@[pods],(id)pods,nil,false));
+    assert(wakeMicrophone((id)@[pods],(id)pods,nil,false)==(id)pods);
     assert(!wakeMicrophone((id)@[],nil,nil,false));
     closed=true;[self refresh];drain();
+    assert(_listener==headsetListener);
+    pods.connected=NO; [self refresh];drain();
     assert(!_listener && [_status isEqual:@"Open lid or choose an external mic"]);
     closed=false;[self refresh];drain();
     assert(_listener.device==(id)mac);
+    pods.connected=YES; [self refresh];drain();assert(_listener.device==(id)pods);
+    systemMic=mac;[self refresh];drain();assert(_listener.device==(id)mac);
+    systemMic=pods;[self refresh];drain();assert(_listener.device==(id)pods);
     NSMenuItem *manual=[NSMenuItem new];
+    manual.representedObject=mac.uniqueID;
+    [self selectInput:manual];drain();
+    assert(_listener.device==(id)mac && [settings[@"Input"] isEqual:mac.uniqueID]);
     manual.representedObject=pods.uniqueID;
     [self selectInput:manual];drain();
     assert(_listener.device==(id)pods && [settings[@"Input"] isEqual:pods.uniqueID]);
@@ -66,14 +75,81 @@
     pods.connected=YES;[self refresh];drain();assert(_listener.device==(id)pods);
     systemMic=pods;
     [self selectInput:[NSMenuItem new]];drain();
-    assert(_listener.device==(id)mac && !settings[@"Input"]);
+    assert(_listener.device==(id)pods && !settings[@"Input"]);
+    // Simulate the macOS mute callback followed by a state notification.
+    // The app's own unmute also notifies observers but must not toggle again.
+    FakeAudioApplication *audio=FakeAudioApplication.sharedInstance;
+    assert(!audio.handler && !_playbackObserver && !settings[@"HeadsetPlayback"]);
+    assert([routeMenu itemWithTitle:@"AirPods Play/Pause"].state==NSControlStateValueOff);
+    settings[@"HeadsetPlayback"]=@YES;
+    [self refresh];drain();
+    assert(audio.handler && _playbackSource==_listener && _playbackObserver);
+    for (int i=1;i<=2;++i) {
+        assert([audio setInputMuted:YES error:nil]);
+        assert(!audio.inputMuted && !_listener.playbackMuted && headset::presses==i);
+    }
+    // A second mic client, including a call that starts between polls,
+    // must take precedence. A queued old press must never reach the player.
+    Listener *stale=_listener;
+    headset::inputs=headset::Capture::shared;
+    assert([audio setInputMuted:YES error:nil]);drain();
+    assert(!audio.handler && !_playbackObserver && !_listener && headset::presses==2);
+    assert([_status isEqual:@"Mic in use"]);
+    headset::inputs=headset::Capture::idle;
+    [self refresh];drain();
+    headset::inputs=headset::Capture::ours;
+    [self refresh];drain();
+    assert(audio.handler && _listener!=stale && _playbackSource==_listener);
+    stale.playbackMuted=YES;
+    [self handleStem:stale];
+    assert(headset::presses==2 && !_listener.playbackMuted);
+    headset::inputs=headset::Capture::unknown;
+    [self refresh];drain();
+    assert(!audio.handler && _listener);
+    headset::inputs=headset::Capture::ours;
+    [self refresh];drain();
+    assert(audio.handler);
+    // Ignore short effects, then route only the wake detector away from
+    // the headset during playback and for one minute after output stops.
+    auto advance=[&](double seconds){
+        clockTime+=seconds;
+        _listener.lastBuffer=now();
+        [self refresh];drain();
+    };
+    headset::playing=true; advance(.1);
+    headset::playing=false; advance(.2);
+    assert(_listener.device==(id)pods && audio.handler);
+    headset::playing=true; advance(1); advance(1);
+    assert(_listener.device==(id)mac && !audio.handler && !_playbackObserver);
+    assert(!settings[@"Input"] && systemMic==pods);
+    Listener *quiet=_listener;
+    headset::playing=false; advance(59);
+    assert(_listener==quiet && !audio.handler);
+    headset::playing=true; advance(.5);
+    headset::playing=false; advance(59);
+    assert(_listener==quiet);
+    advance(1);
+    assert(_listener.device==(id)pods && audio.handler);
+    headset::playing=true; advance(1); advance(1);
+    assert(_listener.device==(id)mac);
+    closed=true;advance(1);
+    assert(_listener.device==(id)pods && audio.handler);
+    closed=false;
+    [self selectInput:manual];drain();advance(1);advance(1);
+    assert(_listener.device==(id)pods && audio.handler && [settings[@"Input"] isEqual:pods.uniqueID]);
+    headset::playing=false;
+    [self selectInput:[NSMenuItem new]];drain();
+    puts("PASS quiet playback, pause and resume, timeout, named mic, closed lid and unchanged default");
+    [self togglePlayback:nil];
+    assert(!audio.handler && ![prefs() boolForKey:@"HeadsetPlayback"] && !settings[@"Input"]);
+    puts("PASS two presses, no unmute feedback, call handoff, stale gesture and opt-out");
     pods.transportType=kAudioDeviceTransportTypeUSB;
     closed=true;[self refresh];drain();assert(_listener.device==(id)pods);
     closed=false;pods.connected=NO;systemMic=nil;
     [self refresh];drain();assert(_listener.device==(id)mac);
     systemMic=mac;[self refresh];drain();assert(_listener.device==(id)mac);
     [self stop];drain();
-    puts("PASS Bluetooth and LE playback, speaker handoff, lid, explicit mic, reconnect and USB input");
+    puts("PASS automatic Bluetooth and LE input, speaker handoff, lid, explicit mic, reconnect and USB input");
     for (NSString *old in @[@"Hey Skydive",@"Skydive",@"Computer",@"Hey Sky",@"Jarvis",@"Hey Nova",@"Blue Moon"]) {
         settings=[@{@"WakeWord":old,@"CustomWake":@"Hey Nova"} mutableCopy];
         wake::migrate(prefs());
@@ -317,6 +393,17 @@
     assert([prefs() boolForKey:@"Paused"] && !_listener && _panel.visible);
     assert(neural::loadProfile(@"Hey Skydive").size()==3);
     puts("PASS cancelling retraining keeps the old profile and restores pause");
+    auto original=neural::loadProfile(@"Hey Skydive");
+    auto headset=original;
+    for(auto &pattern:headset) for(auto &frame:pattern) frame[90]=.2f;
+    assert(neural::saveProfile(neural::profileURL(),@"Hey Skydive",headset,pods.uniqueID));
+    assert(neural::loadProfile(@"Hey Skydive",pods.uniqueID)==headset);
+    assert(neural::loadProfile(@"Hey Skydive",mac.uniqueID)==original);
+    assert(neural::loadProfile(@"Skydive",pods.uniqueID).empty());
+    assert(neural::saveProfile(neural::profileURL(),@"Hey Computer",original));
+    assert(neural::loadProfile(@"Hey Skydive",pods.uniqueID).empty());
+    assert(neural::loadProfile(@"Hey Computer",pods.uniqueID)==original);
+    puts("PASS separate headset examples, original mic preserved and phrase changes");
     [responses invalidate];
     [self stop];drain();
     puts("PASS existing profile preserved across launch and manual cancellation");

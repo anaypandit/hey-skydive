@@ -8,6 +8,7 @@
 @property (atomic,readonly) NSInteger nearCount;
 @property (atomic,copy) void (^onExample)(NSData *pattern);
 @property BOOL useSpeakerProcessing;
+@property (atomic) BOOL playbackMuted;
 @property (readonly) BOOL echoCancellationActive;
 @property (readonly) NSString *error;
 - (instancetype)initWithDevice:(AVCaptureDevice *)device

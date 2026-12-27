@@ -174,7 +174,8 @@
     [guard invalidate];
     source.onExample=nil;
     [self stop];
-    if(verified && !neural::saveProfile(neural::profileURL(),phrase,neural::decodeProfile(examples)))
+    NSString *headsetUID=bluetoothMic(source.device) ? source.device.uniqueID : nil;
+    if(verified && !neural::saveProfile(neural::profileURL(),phrase,neural::decodeProfile(examples),headsetUID))
         failure=@"Couldn’t save the profile on this Mac.";
     if (failure) {
         NSAlert *alert=[NSAlert new];

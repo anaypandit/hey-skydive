@@ -43,11 +43,19 @@ public:
     explicit Matcher(const Profile &p) {
         for(auto &x:p)refs.push_back(whiten(x));
     }
-    float score(const Pattern &candidate) const {
-        if(refs.size()!=3)return 0;
+    float score(const Pattern &candidate, bool checkEnding=false) const {
+        if(refs.size()!=3 || candidate.size()!=width)return 0;
         auto x=whiten(candidate);
         float best=0,second=0;
         for(const auto &r:refs) {
+            // The start of “Hey Skydive” alone can match most of a template.
+            // Require agreement on the last four frames (320 ms) as well.
+            // A rolling window gets a fresh chance every 80 ms.
+            if(checkEnding) {
+                float ending=0;
+                for(int t=width-4;t<width;t++) ending+=dot(x[t],r[t]);
+                if(ending/4 < .25f) continue;
+            }
             float v=similarity(x,r);
             if(v>best){second=best;best=v;}else second=std::max(second,v);
         }

@@ -16,7 +16,7 @@ store=store[:start]+'    return [NSURL fileURLWithPath:[NSProcessInfo.processInf
 open(stage+"/TestStore.h","w").write(store)
 s=s.replace("VoiceProfile/VoiceProfile.h","TestStore.h")
 s=s[:s.index('static NSUserDefaults *prefs')]+'#include "Setup/MockDevices.inc"\n'+s[s.index("static AVCaptureDevice *selectedMic"):]
-s=s.replace('#import "Skydive/SkydiveAccess.h"','')
+s=s.replace('#import "Skydive/SkydiveAccess.h"','').replace('#import "Audio/HeadsetPlayback.h"', '')
 s=s[:s.index('static BOOL openPrivacyPane')] + s[s.index('#include "Setup/AccessibilityGuide.inc"'):]
 s=s.replace('[AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeAudio]','(id)systemMic').replace('[AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]','(micPermission ? AVAuthorizationStatusAuthorized : AVAuthorizationStatusDenied)')
 s=s.replace('#import "Audio/SpeakerInput.h"','static bool onSpeakers=false; static BOOL speakerRoute(AVCaptureDevice *d){return onSpeakers;}')

@@ -248,13 +248,32 @@ public:
             data+=n;count-=n;
         }
     }
-    bool take(bool enrolling=false) {
+    bool take(bool enrolling=false, bool retryFaster=false) {
         std::rotate_copy(ring.begin(),ring.begin()+pos,ring.end(),clip.begin());
         // A small shift gives fast speech another alignment against the decoder.
         bool found=false;
         for (int skip:{0,480}) {
             prefix.reset();
             if (prefix.feed(clip.data()+skip,(int)clip.size()-skip)) {found=true;break;}
+        }
+        // A slower or muffled "Hey" can fail at the normal rate. Only retry
+        // after a full personal match, and still require the prefix itself.
+        if(!found && !enrolling && retryFaster) {
+            // Exclude the last half second so the ending can't supply the
+            // prefix. Require agreement at two different decoder offsets.
+            std::fill(clip.begin()+ring.size()-8000, clip.end(), 0);
+            constexpr float speed=1.10f;
+            const int n=int((clip.size()-1)/speed);
+            for(int i=0;i<n;++i) {
+                float position=i*speed;
+                int j=int(position);
+                clip[i]=clip[j]+(position-j)*(clip[j+1]-clip[j]);
+            }
+            int votes=0;
+            for(int skip:{0,320,960,1280}) {
+                prefix.reset();
+                if(prefix.feed(clip.data()+skip,n-skip) && ++votes==2) {found=true;break;}
+            }
         }
         std::fill(clip.begin(),clip.end(),0);
         if (found || enrolling) std::fill(ring.begin(),ring.end(),0);

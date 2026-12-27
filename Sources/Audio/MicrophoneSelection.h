@@ -97,7 +97,7 @@ static inline NSArray<AVCaptureDevice *> *availableMicrophones() {
 static inline AVCaptureDevice *wakeMicrophone(NSArray<AVCaptureDevice *> *inputs,
                                             AVCaptureDevice *systemInput, NSString *choice, bool closed) {
     // Only select from the verified inputs, even when the system default is
-    // an aggregate. Never claim a Bluetooth mic for Automatic.
+    // an aggregate. Automatic follows changes to the default, including Bluetooth.
     AVCaptureDevice *fallback = nil;
     for (AVCaptureDevice *device in inputs) {
         if (!device.connected) continue;
@@ -107,7 +107,7 @@ static inline AVCaptureDevice *wakeMicrophone(NSArray<AVCaptureDevice *> *inputs
             if ([choice isEqualToString:device.uniqueID]) return device;
             continue;
         }
-        if (systemInput.connected && !bluetoothMic(device) &&
+        if (systemInput.connected &&
             [device.uniqueID isEqualToString:systemInput.uniqueID]) return device;
         if (builtIn && !fallback) fallback = device;
     }
@@ -115,7 +115,7 @@ static inline AVCaptureDevice *wakeMicrophone(NSArray<AVCaptureDevice *> *inputs
 }
 
 static inline NSString *microphoneHint(AVCaptureDevice *device) {
-    if (!device) return @"Automatic uses the Mac’s microphone when a Bluetooth headset is the default input.";
-    if (bluetoothMic(device)) return @"Using this mic can turn play/pause into mic mute. Choose Automatic to keep playback controls.";
+    if (!device) return @"Follow the Mac’s default microphone, including AirPods.";
+    if (bluetoothMic(device)) return @"For stem play/pause, right-click the menu bar icon and enable AirPods Play/Pause.";
     return nil;
 }

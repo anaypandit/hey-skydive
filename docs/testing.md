@@ -18,11 +18,17 @@ The audio tests in `./Tests/run.sh` cover hardware transports and microphone ter
 
 For a hardware check, connect an external display and a headset. Open the panel and the right-click menu. Check that each lists **Automatic** and one entry per connected mic. Speakers, output-only displays and aggregate devices should be absent. Select a mic, disconnect it, then reconnect it to verify that the app waits for the chosen mic.
 
-## AirPods playback controls
+## Automatic microphone switching
 
-The first-run suite simulates a switch from built-in speakers to Bluetooth and Bluetooth LE. It checks that Automatic keeps the built-in microphone, releases speaker processing, ignores a stale wake and avoids restarting on each poll. It also covers a closed lid, no built-in mic, manual selection, reconnection and USB input.
+The first-run suite simulates a switch from built-in speakers to Bluetooth and Bluetooth LE. It checks that Automatic follows the new default input, releases speaker processing, ignores a stale wake and avoids restarting on each poll. It also covers a closed lid, no built-in mic, manual selection, reconnection and USB input.
 
-For a hardware check, set Hey Skydive’s mic to **Automatic** and play a video with Skydive voice off. Connect AirPods with the MacBook open and confirm macOS lists them as both input and output. While Hey Skydive shows **Listening**, press the stem once to pause and once to resume. Neither press should show a microphone banner. Disconnect and reconnect the AirPods and repeat. Selecting the AirPods microphone explicitly can put the stem in mute mode.
+Set **Microphone → Automatic**, then connect AirPods and confirm that macOS selects them as the default input. Right-click the menu bar icon to verify the active microphone. Disconnect and reconnect the AirPods to check both directions. Select the Mac’s microphone by name and repeat to confirm the selection stays pinned.
+
+With **AirPods Play/Pause** on and **Automatic** selected, play media through the headphones. Check that the wake microphone moves to the built-in mic and the system default stays on AirPods. Pause and resume from the stem. Check for a single transition per press without a microphone banner or tone. Stop playback for over a minute and check the wake input returns to AirPods. Try a named headset selection and a closed lid separately. The fallback should toggle the current player and rearm wake detection, though macOS can signal the mic change. Verify the app releases its handler during calls.
+
+The first-run suite uses a fake audio application and a simulated clock for gesture handling, call handoff, short sounds, paused media, timeout and opt-out. No system media commands are sent in tests.
+
+The voice example test also runs a full phrase against an unrelated synthetic profile. It checks that **More sensitive** recovers a missed “Hey Skydive”, that **Balanced** keeps the stricter profile match, and that the two detectors agree on a single wake without accepting the bare word.
 
 ## Menu bar panel
 

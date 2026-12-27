@@ -50,3 +50,41 @@ static NSArray<AVCaptureDevice *> *microphones(){return (id)(pods.connected?@[ma
    assert(valid()); ++attempts; _pending=YES;
 }
 @end
+
+// Never register a system handler or control a real player's playback in tests.
+@interface FakeAudioApplication : NSObject
+@property BOOL inputMuted;
+@property BOOL failRestore;
+@property (copy) BOOL (^handler)(BOOL);
+@end
+@implementation FakeAudioApplication
++ (instancetype)sharedInstance {
+    static FakeAudioApplication *audio = [FakeAudioApplication new];
+    return audio;
+}
+- (BOOL)setInputMuteStateChangeHandler:(BOOL (^)(BOOL))handler error:(NSError **)error {
+    self.handler = handler;
+    return YES;
+}
+- (BOOL)setInputMuted:(BOOL)muted error:(NSError **)error {
+    if (!muted && self.failRestore) return NO;
+    self.inputMuted = muted;
+    if (self.handler && !self.handler(muted)) return NO;
+    [NSNotificationCenter.defaultCenter postNotificationName:AVAudioApplicationInputMuteStateChangeNotification
+        object:self userInfo:@{AVAudioApplicationMuteStateKey:@(muted)}];
+    return YES;
+}
+@end
+#define AVAudioApplication FakeAudioApplication
+#include "Audio/PlaybackWindow.hpp"
+namespace headset {
+static bool playing = false;
+static bool playingToHeadphones() { return playing; }
+enum class Capture { unknown, idle, ours, shared };
+static Capture inputs = Capture::ours;
+static int presses = 0;
+static bool available = true;
+static Capture capture() { return inputs; }
+static bool command() { return available; }
+static bool toggle() { ++presses; return true; }
+}

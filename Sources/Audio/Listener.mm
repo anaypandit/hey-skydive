@@ -25,6 +25,8 @@
     std::unique_ptr<neural::Matcher> _matcher;
     std::unique_ptr<neural::Stream> _stream;
     float _cutoff;
+    bool _fullPhraseBackup;
+    int _wakeCooldown;
     double _lastNear;
     void (^_wake)(Listener *, double);
 }
@@ -89,17 +91,22 @@
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
         const std::string dir=resources.fileSystemRepresentation;
         _matcher = std::make_unique<neural::Matcher>(profile);
-        _cutoff = _matcher->threshold(neural::sensitivity([defaults stringForKey:@"Sensitivity"]));
+        NSString *sensitivity = [defaults stringForKey:@"Sensitivity"];
+        _cutoff = _matcher->threshold(neural::sensitivity(sensitivity));
         self.hasProfile = _cutoff>0;
         _stream = std::make_unique<neural::Stream>(dir);
         if (wake::hasHey(phrase)) _heyGate=std::make_unique<HeyGate>(dir,phrase.length>14);
-        // The generic spotter is only a fallback for a phrase without enrollment.
-        if (!self.hasProfile) {
+        // A new microphone can sound very different from the one used for
+        // enrollment. In More sensitive, also check the entire default phrase.
+        // Other profile matches and stricter sensitivity settings stay personal.
+        _fullPhraseBackup = self.hasProfile && [phrase isEqualToString:@"Hey Skydive"] &&
+                            [sensitivity isEqual:@"More sensitive"];
+        if (!self.hasProfile || _fullPhraseBackup) {
             std::string encoded,spoken=phrase.UTF8String;
             const auto word=keywordForPhrase(dir,spoken,encoded);
             auto tuning = levels[0];
             for (auto option : levels)
-                if ([[defaults stringForKey:@"Sensitivity"] isEqualToString:@(option.name)]) tuning = option;
+                if ([sensitivity isEqualToString:@(option.name)]) tuning = option;
             _detector = std::make_unique<Detector>(dir,word,tuning);
         }
     } catch (const std::exception &e) {
@@ -111,7 +118,7 @@
 - (void)start {
     if (self.invalidated) return;
     NSString *phrase=wake::phrase(NSUserDefaults.standardUserDefaults);
-    [self prepareModels:phrase resources:NSBundle.mainBundle.resourcePath profile:neural::loadProfile(phrase)];
+    [self prepareModels:phrase resources:NSBundle.mainBundle.resourcePath profile:neural::loadProfile(phrase,_device.uniqueID)];
     if (self.invalidated || self.error) return;
     if (self.useSpeakerProcessing && [self startSpeakerInput]) return;
     if (self.invalidated) return;
@@ -158,7 +165,7 @@
 
 - (void)captureOutput:(AVCaptureOutput *)output didOutputSampleBuffer:(CMSampleBufferRef)buffer
        fromConnection:(AVCaptureConnection *)connection {
-    if (self.invalidated || self.error || !CMSampleBufferDataIsReady(buffer)) return;
+    if (self.invalidated || self.playbackMuted || self.error || !CMSampleBufferDataIsReady(buffer)) return;
     auto description = CMSampleBufferGetFormatDescription(buffer);
     if (!description) return;
     auto format = CMAudioFormatDescriptionGetStreamBasicDescription(description);
@@ -187,7 +194,7 @@
 }
 
 - (void)process:(const float *)samples count:(int)count at:(double)timestamp {
-    if (self.invalidated || self.error || !samples || count <= 0) return;
+    if (self.invalidated || self.playbackMuted || self.error || !samples || count <= 0) return;
     self.lastBuffer = timestamp;
     // Distinguish a live signal from callbacks full of zeroes. No audio is logged.
     if (!self.hasSignal && std::any_of(samples, samples + count,
@@ -202,22 +209,33 @@
                 NSData *features=(_heyGate && !_heyGate->take(true)) ? NSData.data : neural::encodePattern(pattern);
                 [self deliverExample:features to:example];
             },[&](const neural::Pattern &window) {
-                float score=_matcher->score(window);
+                float score=_matcher->score(window, _fullPhraseBackup);
                 if(score>=_cutoff-.055f && timestamp-_lastNear>1.0) {
                     self.nearCount+=1;
                     _lastNear=timestamp;
                 }
-                if(score<_cutoff || (_heyGate && !_heyGate->take()))return false;
+                if(score<_cutoff || (_heyGate && !_heyGate->take(false,_fullPhraseBackup)))return false;
                 hit = true;
                 return true;
             });
-        } else if (_detector) hit = _detector->feed(samples,count);
+        }
+        if (!example && _detector) {
+            // Always feed both streams so their positions cannot drift. A
+            // single utterance can reach the two recognizers at different times.
+            bool phraseHit = _detector->feed(samples,count);
+            hit = hit || phraseHit;
+            if (_fullPhraseBackup) {
+                _wakeCooldown = std::max(0, _wakeCooldown-count);
+                if (_wakeCooldown) hit = false;
+                if (hit) _wakeCooldown = 16000; // one second of 16 kHz input
+            }
+        }
     } catch (const std::exception &) {
         self.error=@"Wake engine unavailable";
         return;
     }
     if (!example && hit) {
-        dispatch_async(dispatch_get_main_queue(), ^{ if (!self.invalidated) self->_wake(self, timestamp); });
+        dispatch_async(dispatch_get_main_queue(), ^{ if (!self.invalidated && !self.playbackMuted) self->_wake(self, timestamp); });
     }
 }
 @end

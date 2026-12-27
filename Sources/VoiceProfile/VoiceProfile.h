@@ -37,15 +37,30 @@ static inline Profile decodeProfile(NSArray *array) {
     }
     return result;
 }
-static inline Profile loadProfile(NSString *phrase) {
+static inline Profile loadProfile(NSString *phrase, NSString *inputUID=nil) {
     NSDictionary *dict=readProfile(profileURL());
-    return [dict[@"version"] isEqual:@2] && [dict[@"phrase"] caseInsensitiveCompare:phrase]==NSOrderedSame ? decodeProfile(dict[@"samples"]) : Profile{};
+    if (![dict[@"version"] isEqual:@2] || [dict[@"phrase"] caseInsensitiveCompare:phrase]!=NSOrderedSame) return {};
+    // Keep the original pronunciation for the Mac when a headset is trained.
+    if (inputUID.length && [dict[@"headsetUID"] isEqual:inputUID] &&
+        [dict[@"headsetSamples"] isKindOfClass:NSArray.class]) {
+        auto headset=decodeProfile(dict[@"headsetSamples"]);
+        if (cutoff(headset)>0) return headset;
+    }
+    return decodeProfile(dict[@"samples"]);
 }
-static inline BOOL saveProfile(NSURL *url, NSString *phrase, const Profile &profile) {
+static inline BOOL saveProfile(NSURL *url, NSString *phrase, const Profile &profile, NSString *headsetUID=nil) {
     if(!phrase.length || !cutoff(profile)) return NO;
     NSMutableArray *samples=[NSMutableArray array];
     for(auto &p:profile) [samples addObject:encodePattern(p)];
     NSDictionary *record=@{@"version":@2,@"phrase":phrase,@"samples":samples};
+    if (headsetUID.length) {
+        NSDictionary *prior=readProfile(url);
+        if ([prior[@"version"] isEqual:@2] && [prior[@"phrase"] caseInsensitiveCompare:phrase]==NSOrderedSame &&
+            cutoff(decodeProfile(prior[@"samples"]))>0) {
+            record=@{@"version":@2,@"phrase":phrase,@"samples":prior[@"samples"],
+                     @"headsetUID":headsetUID,@"headsetSamples":samples};
+        }
+    }
     NSData *data=[NSPropertyListSerialization dataWithPropertyList:record
                           format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
     NSFileManager *fm=NSFileManager.defaultManager;
