@@ -26,8 +26,8 @@
     pods.transportType=kAudioDeviceTransportTypeBluetooth;
     systemMic=pods;
     [self refresh];drain();
-    Listener *headsetListener=_listener;
-    assert(_listener!=speakerListener && _listener.device==(id)pods && !_listener.useSpeakerProcessing);
+    Listener *automaticListener=_listener;
+    assert(_listener!=speakerListener && _listener.device==(id)mac && !_listener.useSpeakerProcessing);
     assert(!settings[@"Input"]);
     NSMenu *routeMenu=[NSMenu new];
     [self menuNeedsUpdate:routeMenu];
@@ -41,7 +41,7 @@
     pods.transportType=kAudioDeviceTransportTypeBluetoothLE;
     for (int i=0; i<4; ++i) [self refresh];
     drain();
-    assert(_listener==headsetListener && starts==runningStarts);
+    assert(_listener==automaticListener && starts==runningStarts);
     // A filtered default must never bypass discovery, even if the system
     // reports it as connected or an earlier version saved its UID.
     StubDevice *aggregate=[StubDevice new];
@@ -55,14 +55,14 @@
     assert(wakeMicrophone((id)@[pods],(id)pods,nil,false)==(id)pods);
     assert(!wakeMicrophone((id)@[],nil,nil,false));
     closed=true;[self refresh];drain();
-    assert(_listener==headsetListener);
+    assert(_listener.device==(id)pods);
     pods.connected=NO; [self refresh];drain();
     assert(!_listener && [_status isEqual:@"Open lid or choose an external mic"]);
     closed=false;[self refresh];drain();
     assert(_listener.device==(id)mac);
-    pods.connected=YES; [self refresh];drain();assert(_listener.device==(id)pods);
+    pods.connected=YES; [self refresh];drain();assert(_listener.device==(id)mac);
     systemMic=mac;[self refresh];drain();assert(_listener.device==(id)mac);
-    systemMic=pods;[self refresh];drain();assert(_listener.device==(id)pods);
+    systemMic=pods;[self refresh];drain();assert(_listener.device==(id)mac);
     NSMenuItem *manual=[NSMenuItem new];
     manual.representedObject=mac.uniqueID;
     [self selectInput:manual];drain();
@@ -75,7 +75,8 @@
     pods.connected=YES;[self refresh];drain();assert(_listener.device==(id)pods);
     systemMic=pods;
     [self selectInput:[NSMenuItem new]];drain();
-    assert(_listener.device==(id)pods && !settings[@"Input"]);
+    assert(_listener.device==(id)mac && !settings[@"Input"]);
+    closed=true; [self refresh];drain();
     // Simulate the macOS mute callback followed by a state notification.
     // The app's own unmute also notifies observers but must not toggle again.
     FakeAudioApplication *audio=FakeAudioApplication.sharedInstance;
@@ -109,37 +110,19 @@
     headset::inputs=headset::Capture::ours;
     [self refresh];drain();
     assert(audio.handler);
-    // Ignore short effects, then route only the wake detector away from
-    // the headset during playback and for one minute after output stops.
-    auto advance=[&](double seconds){
-        clockTime+=seconds;
-        _listener.lastBuffer=now();
-        [self refresh];drain();
-    };
-    headset::playing=true; advance(.1);
-    headset::playing=false; advance(.2);
-    assert(_listener.device==(id)pods && audio.handler);
-    headset::playing=true; advance(1); advance(1);
+    closed=false; [self refresh];drain();
     assert(_listener.device==(id)mac && !audio.handler && !_playbackObserver);
     assert(!settings[@"Input"] && systemMic==pods);
     Listener *quiet=_listener;
-    headset::playing=false; advance(59);
-    assert(_listener==quiet && !audio.handler);
-    headset::playing=true; advance(.5);
-    headset::playing=false; advance(59);
+    clockTime+=120;
+    quiet.lastBuffer=now();
+    [self refresh];drain();
     assert(_listener==quiet);
-    advance(1);
-    assert(_listener.device==(id)pods && audio.handler);
-    headset::playing=true; advance(1); advance(1);
-    assert(_listener.device==(id)mac);
-    closed=true;advance(1);
-    assert(_listener.device==(id)pods && audio.handler);
     closed=false;
-    [self selectInput:manual];drain();advance(1);advance(1);
+    [self selectInput:manual];drain();
     assert(_listener.device==(id)pods && audio.handler && [settings[@"Input"] isEqual:pods.uniqueID]);
-    headset::playing=false;
     [self selectInput:[NSMenuItem new]];drain();
-    puts("PASS quiet playback, pause and resume, timeout, named mic, closed lid and unchanged default");
+    puts("PASS quiet playback, stable automatic input, named mic, closed lid and unchanged default");
     [self togglePlayback:nil];
     assert(!audio.handler && ![prefs() boolForKey:@"HeadsetPlayback"] && !settings[@"Input"]);
     puts("PASS two presses, no unmute feedback, call handoff, stale gesture and opt-out");

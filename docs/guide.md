@@ -71,7 +71,7 @@ macOS may ask you to confirm or reopen the app. Wait for **Listening** before sa
 - **Require “Hey”** adds “Hey” before the selected word. The preview shows the full phrase. With the switch off, the word alone is enough. The same setting appears in the right-click menu. Changing words keeps the switch in place. An update preserves your previous phrase, and a fresh install starts with “Hey Skydive”.
 - Voice Setup uses the full phrase. If the switch is on, include “Hey” in each example. Changing the switch pauses a profile for the previous phrase. Switch back to reuse it. A short word can also trigger inside a longer sentence.
 - **Sensitivity** lets you trade missed words against false triggers. For **Hey Skydive**, try **More sensitive** if the helper misses your voice. This lowers the required match score for a personal profile. At this setting, “Hey Skydive” also runs the built-in full phrase detector alongside your profile. Both checks share one wake per utterance.
-- **Microphone → Automatic** follows the Mac’s current default input for wake detection and Voice Setup, including Bluetooth headsets. If the default is unavailable or virtual, Automatic falls back to the built-in microphone when available. The helper leaves the system input, output and Skydive’s own audio settings alone.
+- **Microphone → Automatic** follows the system input for wake detection and Voice Setup, with one exception. When the default is Bluetooth, it prefers the built-in Mac mic if available to preserve stereo playback. Select a headset by name to use its microphone. Skydive Voice keeps its own input.
 - **AirPods Play/Pause** is an optional setting in the right-click menu. [See how the stem and wake microphone work together](#airpods-playpause).
 - **Closed lid or no built-in mic** — [Apple disconnects the built-in mic when the lid closes](https://support.apple.com/guide/security/hardware-microphone-disconnect-secbbd20b00b/web). If Automatic would need it, wake detection waits until it’s available. You can choose a headset or USB mic as the system input. Selecting a mic by name always pins it, including a Bluetooth mic. If you disconnect it, the helper waits for you to reconnect or change the selection.
 - **Speaker echo** — When the Mac’s default built-in mic and built-in output are both in use, the helper requests macOS voice processing. It falls back to direct mic input if processing is unavailable. Nearby voices and leaked playback can still trigger it.
@@ -84,11 +84,11 @@ To uninstall, choose **Forget Voice** if you have a profile, disable **Open at L
 
 Choose **Microphone → Automatic**. Right-click the menu bar icon, select **AirPods Play/Pause** and confirm. Select it again to turn it off.
 
-- **During playback**, sustained audio going to the default Bluetooth output moves wake detection to the Mac’s built-in mic if available. Allow a second or two for the switch. The stem controls media directly. Wake detection stays on the Mac mic for one minute after audio stops, then follows Automatic again. Apps that keep audio streams open can extend that time.
+- **During playback** the stem controls media directly when Automatic uses the Mac mic. Pausing playback and opening Voice Setup keep the same mic.
 - **During Voice**, Skydive chooses its own microphone. Hey Skydive leaves the system input, output and AirPods call controls unchanged. It stops handling gestures during Voice Setup and yields when another app is using a mic.
 - **When the headset mic is listening for the wake phrase**, macOS treats the mute gesture as a mic command. This includes a headset selected by name, a closed laptop or a Mac without a built-in mic. The optional feature uses [Apple’s mute handler](https://developer.apple.com/documentation/avfaudio/avaudioapplication/setinputmutestatechangehandler%28_%3A%29) to briefly mute the wake listener, send Play/Pause to the current media player and immediately resume wake listening. A system banner and tone can occur. Use the menu bar switch to pause wake detection.
 
-Playback detection uses Core Audio activity and device routes. It does not capture output or read media titles. The headset-mic fallback uses the private macOS MediaRemote framework. Compatibility depends on macOS and the player. The helper never changes notification settings or sends simulated keystrokes.
+The headset-mic fallback uses the private macOS MediaRemote framework. Compatibility depends on macOS and the player. The helper never changes notification settings or sends simulated keystrokes.
 
 ## Privacy and permissions
 

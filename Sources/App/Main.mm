@@ -194,7 +194,6 @@ static BOOL openPrivacyPane(NSString *name) {
     Listener *_listener;
     Listener *_playbackSource;
     id _playbackObserver;
-    headset::PlaybackWindow _playbackWindow;
     dispatch_queue_t _sessions;
     NSString *_status;
     VoiceControl *_voice;
@@ -262,8 +261,6 @@ static BOOL openPrivacyPane(NSString *name) {
     _showRecovery=[self needsSetupRecovery];
     [self reviewSetupShowingPanel:[args containsObject:@"--show-panel"]];
     [self refresh];
-    if (_showRecovery || [_status isEqual:@"Allow Accessibility access"] || [_status isEqual:@"Waiting for ChatGPT"] ||
-        ([_status isEqual:@"Allow Microphone access"] && !_askedMic)) [self showPanel];
     NSTimer *timer = [NSTimer timerWithTimeInterval:1 repeats:YES block:^(NSTimer *){ [self refresh]; }];
     timer.tolerance = .1;
     [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
@@ -410,21 +407,6 @@ static BOOL openPrivacyPane(NSString *name) {
     BOOL playback = !training && !_settingUp && bluetoothMic(device) && [prefs() boolForKey:@"HeadsetPlayback"];
     auto capture = playback ? headset::capture() : headset::Capture::unknown;
     if (capture == headset::Capture::shared) return [self idle:@"Mic in use"];
-    // With Automatic, let the headphones handle media presses natively.
-    // A named input, closed lid or setup session never borrows another mic.
-    if (playback && !closed && ![prefs() stringForKey:@"Input"]) {
-        if (_playbackWindow.update(now(), headset::playingToHeadphones())) {
-            for (AVCaptureDevice *mic in availableMicrophones()) {
-                if (mic.connected && mic.transportType == kAudioDeviceTransportTypeBuiltIn) {
-                    device = mic;
-                    playback = NO;
-                    break;
-                }
-            }
-        }
-    } else {
-        _playbackWindow = {};
-    }
     if (!playback || capture == headset::Capture::unknown) [self endPlaybackControls];
     BOOL speakers = speakerRoute(device);
     if (!speakers) _bypassSpeakerProcessing = NO;
@@ -576,7 +558,7 @@ static BOOL openPrivacyPane(NSString *name) {
     }
     NSMenuItem *playback = [self item:@"AirPods Play/Pause" inMenu:menu action:@selector(togglePlayback:)];
     playback.state = [prefs() boolForKey:@"HeadsetPlayback"] ? NSControlStateValueOn : NSControlStateValueOff;
-    playback.toolTip = @"With Automatic, use the Mac mic for wake detection during playback. Voice keeps its usual mic.";
+    playback.toolTip = @"Enable stem controls when the headset microphone is active.";
     [menu addItem:NSMenuItem.separatorItem];
     SMAppServiceStatus login = SMAppService.mainAppService.status;
     NSMenuItem *toggle = [self item:login == SMAppServiceStatusRequiresApproval ? @"Approve Open at Login…" : @"Open at Login"

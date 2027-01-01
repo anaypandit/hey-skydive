@@ -68,7 +68,7 @@
     if (enable) {
         NSAlert *alert = [NSAlert new];
         alert.messageText = @"Use the AirPods stem for play and pause?";
-        alert.informativeText = @"With Automatic, wake detection uses the Mac mic during playback and for one minute afterward. Voice keeps its usual mic.\n\nWhen the headset mic is in use for wake detection, a mute press toggles media and immediately resumes listening. macOS may show a banner and play a tone. Hey Skydive steps aside for calls.";
+        alert.informativeText = @"Automatic prefers the Mac mic over Bluetooth whenever available. Voice keeps its usual mic.\n\nWhen the headset mic is in use for wake detection, a mute press toggles media and immediately resumes listening. macOS may show a banner and play a tone. Hey Skydive steps aside for calls.";
         [alert addButtonWithTitle:@"Enable Play/Pause"];
         [alert addButtonWithTitle:@"Cancel"];
         [NSApp activate];

@@ -76,10 +76,7 @@ static NSArray<AVCaptureDevice *> *microphones(){return (id)(pods.connected?@[ma
 }
 @end
 #define AVAudioApplication FakeAudioApplication
-#include "Audio/PlaybackWindow.hpp"
 namespace headset {
-static bool playing = false;
-static bool playingToHeadphones() { return playing; }
 enum class Capture { unknown, idle, ours, shared };
 static Capture inputs = Capture::ours;
 static int presses = 0;

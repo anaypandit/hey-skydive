@@ -3,7 +3,6 @@
 #include <dlfcn.h>
 #include <unistd.h>
 
-#include "Audio/PlaybackWindow.hpp"
 
 namespace headset {
 static inline bool processes(std::vector<AudioObjectID> &objects) {
@@ -17,32 +16,6 @@ static inline bool processes(std::vector<AudioObjectID> &objects) {
         return false;
     objects.resize(size / sizeof(AudioObjectID));
     return true;
-}
-
-// Read routing metadata only. No taps, player names, audio or media titles.
-static inline bool playingToHeadphones() {
-    AudioDeviceID output = kAudioObjectUnknown;
-    UInt32 transport = 0;
-    if (!mic::read(kAudioObjectSystemObject, kAudioHardwarePropertyDefaultOutputDevice, output) ||
-        !mic::read(output, kAudioDevicePropertyTransportType, transport) ||
-        (transport != kAudioDeviceTransportTypeBluetooth && transport != kAudioDeviceTransportTypeBluetoothLE))
-        return false;
-    std::vector<AudioObjectID> objects;
-    if (!processes(objects)) return false;
-    for (auto object : objects) {
-        UInt32 running = 0;
-        if (!mic::read(object, kAudioProcessPropertyIsRunningOutput, running) || !running) continue;
-        AudioObjectPropertyAddress devices = {kAudioProcessPropertyDevices,
-            kAudioObjectPropertyScopeOutput, kAudioObjectPropertyElementMain};
-        UInt32 bytes = 0;
-        if (AudioObjectGetPropertyDataSize(object, &devices, 0, nullptr, &bytes) ||
-            !bytes || bytes % sizeof(AudioDeviceID)) continue;
-        std::vector<AudioDeviceID> routes(bytes / sizeof(AudioDeviceID));
-        if (AudioObjectGetPropertyData(object, &devices, 0, nullptr, &bytes, routes.data())) continue;
-        for (size_t j = 0; j < bytes / sizeof(AudioDeviceID); ++j)
-            if (routes[j] == output) return true;
-    }
-    return false;
 }
 
 // A background wake listener should yield to a call, even when the call
